@@ -1,0 +1,15 @@
+{
+  "installer_dir": "D:\\projects\\mklinkRoblox\\install_roblox",
+  "target_root": "D:/games/Roblox",
+  "target_client": "D:/games/Roblox/Roblox Client",
+  "target_data": "D:/games/Roblox/Roblox Data",
+  "target_versions": "D:/games/Roblox/Roblox Versions",
+  "roblox_client_path": null,
+  "roblox_data_path": null,
+  "scan_entire_c": true,
+  "scan_timeout": 300,
+  "mklink_enabled": true,
+  "mklink_versions": true,
+  "versions_path": "C:/Program Files (x86)/Roblox/Versions",
+  "uninstall_scan_seconds": 180
+}
