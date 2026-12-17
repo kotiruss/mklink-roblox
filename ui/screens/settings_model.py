@@ -53,7 +53,7 @@ def build_items(s) -> List[SettingItem]:
         _header("h_scan", "🔍 Сканирование и поиск"),
         _setting("s7", f"Таймаут сканирования:  {s.get('scan_timeout', 300)} сек"),
         _setting("s8", f"Сканировать весь C:  {'Да' if s.get('scan_entire_c', True) else 'Нет'}"),
-        _setting("s14", f"Скан при удалении:  {s.get('uninstall_scan_seconds', 90)} сек/диск"),
+        _setting("s14", f"Скан при удалении:  {s.get('uninstall_scan_seconds', 10)} сек/диск (макс. 15)"),
 
         _header("h_mklink", "🔗 Символические связи (mklink)"),
         _setting("s9", f"mklink по умолчанию:  {'ВКЛ' if s.get('mklink_enabled', False) else 'ВЫКЛ'}"),

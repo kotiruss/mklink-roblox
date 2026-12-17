@@ -30,7 +30,10 @@ USER_CONTENT_EXT = (".rbxl", ".rbxlx", ".rbxm", ".rbxmx")
 MARKER_FILES = CLIENT_EXE | INSTALLER_EXE | DATA_FILES
 STRONG_EVIDENCE = {"exe", "versions", "client_layout", "data_layout"}
 
-DEFAULT_SECONDS_PER_DRIVE = 90.0
+# Глубокий скан — только дополнение к известным путям/реестру/профилям.
+# Долгий скан на весь диск вешает экран «Полное удаление» на минуты.
+DEFAULT_SECONDS_PER_DRIVE = 10.0
+MAX_SECONDS_PER_DRIVE = 15.0
 
 # внутрь НЕ спускаемся (наличие фиксируем отдельными пробами)
 SKIP_DESCEND = {
@@ -404,6 +407,8 @@ def discover(settings: dict, logger=None, deep: bool = True,
     if deep:
         for d in local_drives(include_removable):
             before = len(cands)
+            if logger:
+                logger.info(f"[scan] {d} — сканирую (лимит {seconds_per_drive:.0f} с)...")
             st = scan_drive(d, add, seconds_per_drive, max_depth)
             coverage.append((d, st, len(cands) - before))
             if logger:
