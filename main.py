@@ -17,7 +17,7 @@ from file_operations import FileOperations
 from symlink_manager import SymlinkManager
 from installer_manager import InstallerManager
 from settings import load_settings
-from cdn_check import check_cdn, reset_bad_channel
+from cdn_check import check_cdn
 
 # ============================================================
 # CLI FLAGS (локальные, config.py менять не нужно)
@@ -99,59 +99,30 @@ def _safe_rmtree(p: Path, logger=None) -> bool:
     return False
 
 
-# Только безопасный кэш внутри %LOCALAPPDATA%\\Roblox.
-# Логин Roblox Player (2026) — %LOCALAPPDATA%\\Roblox\\LocalStorage\\
-# RobloxCookies.dat (DPAPI-шифрованные cookie сессии). Папку LocalStorage
-# и *RobloxCookies.dat нельзя удалять/перемещать ни при какой очистке.
-# rbx-storage* — кэш ассетов, logs — диагностика; их тоже не трогаем.
-CACHE_DIRS = [
-    "http", "Cache", "Crashpad", "Packages", "PlatformContent",
-    "Downloads", "OTAPatchBackups", "RobloxPlayerInstaller",
-    "Analytics",
-]
-
-# Явно защищённые папки: даже если случайно попадут в CACHE_DIRS,
-# cleanup их не удалит.
-PROTECTED_DIRS = {"LocalStorage", "rbx-storage", "rbx-storage-sc", "logs"}
+# Очистка %LOCALAPPDATA%\\Roblox: чистим всё, КРОМЕ настроек пользователя,
+# залогиненности и установленных файлов/плагинов.
+#
+# Защищаем (не удаляем и не перемещаем):
+# - LocalStorage: RobloxCookies.dat (DPAPI-cookie сессии = логин),
+#   appStorage.json (пользовательские данные/настройки приложения);
+# - ClientSettings: ClientAppSettings.json (FFlags/настройки клиента-лаунчера);
+# - XML-настройки в корне (GlobalBasicSettings_13.xml — настройки плеера,
+#   GlobalSettings_13.xml, GlobalBasicSettings_13_Studio.xml);
+# - Versions: установленные версии Roblox;
+# - Plugins / InstalledPlugins: плагины Studio.
+# Остальное (http, Cache, Crashpad, rbx-storage*, logs, Analytics, Packages,
+# PlatformContent, Downloads, OTAPatchBackups, RobloxPlayerInstaller и новые
+# кэши) удаляется.
+PROTECTED_DIRS = {
+    "LocalStorage", "ClientSettings", "Versions", "Plugins", "InstalledPlugins",
+}
+PROTECTED_SUFFIXES = {".xml"}
 
 SETTINGS_FILES = [
     "GlobalBasicSettings_13.xml",
     "GlobalSettings_13.xml",
     "GlobalBasicSettings_13_Studio.xml",
 ]
-
-
-def _backup_settings(base: Path, logger=None):
-    """Убирает в бэкап настройки/FFlags, которые могут ломать запуск.
-
-    Roblox пересоздаёт их с нуля. Бэкап остаётся рядом в FixBackup_*,
-    так что пользовательские FFlags и настройки не теряются безвозвратно.
-    """
-    items = []
-    cs = base / "ClientSettings"
-    if _lstat_exists(cs):
-        items.append(cs)
-    for name in SETTINGS_FILES:
-        item = base / name
-        if _lstat_exists(item):
-            items.append(item)
-    if not items:
-        return
-    backup = base / time.strftime("FixBackup_%Y%m%d_%H%M%S")
-    try:
-        backup.mkdir(parents=True, exist_ok=True)
-    except OSError as e:
-        if logger:
-            logger.warning(f"[cleanup] не удалось создать бэкап настроек {backup}: {e}")
-        return
-    for item in items:
-        try:
-            shutil.move(str(item), str(backup / item.name))
-            if logger:
-                logger.info(f"[cleanup] настройки перемещены в бэкап: {item.name}")
-        except OSError as e:
-            if logger:
-                logger.warning(f"[cleanup] не удалось убрать {item}: {e}")
 
 
 def _norm(p) -> str:
@@ -191,11 +162,20 @@ def cleanup(logger=None):
     localappdata = os.environ.get("LOCALAPPDATA")
     if localappdata:
         base = Path(localappdata) / "Roblox"
-        for sub in CACHE_DIRS:
-            if sub in PROTECTED_DIRS:
+        try:
+            entries = list(base.iterdir()) if base.is_dir() else []
+        except OSError as e:
+            entries = []
+            if logger:
+                logger.warning(f"[cleanup] не удалось прочитать {base}: {e}")
+        protected = {name.lower() for name in PROTECTED_DIRS}
+        for entry in entries:
+            name = entry.name
+            if name.lower() in protected:
                 continue
-            _safe_rmtree(base / sub, logger)
-        _backup_settings(base, logger)
+            if entry.is_file() and entry.suffix.lower() in PROTECTED_SUFFIXES:
+                continue
+            _safe_rmtree(entry, logger)
 
     sysroot = os.environ.get("SystemRoot")
     if sysroot:
@@ -267,7 +247,7 @@ def run_fix(logger, do_mklink=False, skip_nuke=False,
             if not process_mgr.check_processes(after_nuke=True):
                 logger.error("Processes still running.")
                 return False
-        reset_bad_channel(logger)
+        # Настройки лаунчера/плеера (в т.ч. Channel в реестре) не меняем.
         cleanup(logger)
         if not process_mgr.check_processes(after_nuke=True):
             logger.error("Roblox processes are running after cleanup.")
