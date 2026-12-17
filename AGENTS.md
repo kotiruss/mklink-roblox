@@ -90,6 +90,12 @@ them is a bug and must be rejected.
 6. **Always verify before commit/release.**
    - Run `compileall`, the full unittest suite, a hardcoded-path grep, and a bat
      dry-run (exit 0). Never test destructive cleanup against the live profile.
+7. **Never touch system DNS, network or VPN settings.**
+   - Forbidden in the project: `ipconfig /flushdns`, `ipconfig /renew`,
+     `netsh`, `route`, `winhttp`, proxy/adaptor/VPN changes, DNS registry
+     tweaks, `rasdial`. They break the user's VPN.
+   - CDN check is read-only HTTP + log only (or absent). The launcher must not
+     run any command that changes DNS/network state.
 
 ## Branches
 - `main` is the truth and the **only working branch**: work, commit, push and release
