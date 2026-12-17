@@ -46,6 +46,51 @@ remove the rest.
 - Never run real cleanup against the human's live profile during testing; use
   isolated temporary directories with overridden environment variables.
 
+## Mistakes that must never happen again
+These happened before and are strictly forbidden. Any change that reintroduces
+them is a bug and must be rejected.
+
+1. **Never duplicate cleanup logic in a `.bat`/`.cmd`/PowerShell file.**
+   - The only cleanup implementation is `cleanup_core.py` (called by `main.py`
+     and `clean_launch.py`).
+   - `Roblox_Clean_Launch.bat` is a thin wrapper only: settings/arguments,
+     Python discovery, running `clean_launch.py`. It must not contain `del`,
+     `rd`, `rmdir`, `remove`, cache lists, protected lists or deletion loops.
+   - Bat and Python copies diverged and deleted the user's Roblox login session.
+     If a batch file needs logic, it must call Python instead of reimplementing it.
+2. **Never hardcode user-specific paths or drive letters.**
+   - Forbidden in code, configs, tests and batch files: `D:\games\Roblox`,
+     project-root paths, `C:\Users\...`, fixed `C:`/`D:` assumptions, tracked
+     `settings.json` or `.lnk` shortcuts.
+   - Resolve everything at runtime from `%LOCALAPPDATA%`, `%APPDATA%`,
+     `%PROGRAMDATA%`, `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%SystemRoot%`,
+     `%SystemDrive%`, ready drives and user settings. Overrides via environment
+     variables are fine (`ROBLOX_TARGET_ROOT`).
+   - Machine-specific settings (`settings.json`) and shortcuts (`*.lnk`) stay
+     local and ignored by git, never in releases.
+   - Before commit run a hardcoded-path grep over the project.
+3. **Mklink/junction layouts are first-class, not an afterthought.**
+   - Support both linked and non-linked layouts and test them with real
+     junctions (`_winapi.CreateJunction`) in isolated temp directories:
+     `%LOCALAPPDATA%\Roblox` as a junction (clean target contents, keep link and
+     protected data), a cache entry as a junction (remove only the link, target
+     untouched), a protected name that is a junction (never touched), and a
+     nested junction inside a cache folder (unlink only).
+   - Never call `shutil.rmtree` or `rd /s /q` on a tree without handling
+     symlinks/junctions at every level; deleting a link must never delete its
+     target.
+4. **Never lose login or user settings again.**
+   - `LocalStorage` (`RobloxCookies.dat`, `appStorage.json`), `ClientSettings`,
+     root `*.xml`, `Versions`, `Plugins`, `InstalledPlugins` are protected even
+     if they are links. Tests must prove protected data survives cleanup.
+5. **Batch files must be CRLF (UTF-8 without BOM).**
+   - LF-only `.bat` files break `cmd` parsing (labels, Russian comments, `goto`).
+   - After editing a `.bat`, verify it by running a dry-run/real check, not only
+     by reading source.
+6. **Always verify before commit/release.**
+   - Run `compileall`, the full unittest suite, a hardcoded-path grep, and a bat
+     dry-run (exit 0). Never test destructive cleanup against the live profile.
+
 ## Branches
 - `main` is the truth and the **only working branch**: work, commit, push and release
   happen there. There is no separate agent branch.
