@@ -5,19 +5,20 @@ import subprocess
 from pathlib import Path
 
 from config import get_mappings
-from settings import load_settings
+from settings import DEFAULT_TARGET_ROOT, load_settings
 
 
 def _target_drive_letter() -> str:
-    """Буква диска целевой папки (из настроек), по умолчанию D."""
+    """Буква диска целевой папки из настроек (без зашитой буквы)."""
     try:
-        root = load_settings().get("target_root") or "D:/games/Roblox"
-        drive = Path(str(root).replace("\\\\", "/")).drive
+        root = load_settings().get("target_root") or DEFAULT_TARGET_ROOT
+        drive = Path(str(root)).drive
         if drive:
             return drive[0].upper()
     except Exception:
         pass
-    return "D"
+    sd = os.environ.get("SystemDrive") or (Path(__file__).resolve().drive or "C:")
+    return str(sd).rstrip(":\\/")[:1].upper() or "C"
 
 
 def is_reparse_point(path):
@@ -60,13 +61,12 @@ class PreFlightChecks:
         self.logger.info("-" * 60)
         try:
             letter = _target_drive_letter()
-            drive_path = f"{letter}:\\\\"
-            if not os.path.exists(drive_path):
+            drive_path = f"{letter}:\\"
+            if not letter or not os.path.exists(drive_path):
                 self.logger.error(f"Drive {letter}: does not exist.")
                 return False
-            if Path("C:/").resolve() == Path(drive_path).resolve():
-                self.logger.error(f"C: and {letter}: are the same.")
-                return False
+            # Тот же диск, что и системный, допустим (однодисковые машины).
+            self.logger.info(f"Target drive: {letter}:")
             self.logger.info("[OK] Drives check passed.")
             return True
         except Exception as e:
@@ -89,8 +89,8 @@ class PreFlightChecks:
 
     def check_target_dirs(self):
         """
-        После полного удаления корня целей (D:\\games\\Roblox) нет — это
-        нормально. Создаём недостающих родителей, а не падаем с ошибкой.
+        После полного удаления корня целей его нет — это нормально.
+        Создаём недостающих родителей, а не падаем с ошибкой.
         Пустая существующая цель — тоже не ошибка: она будет заполнена
         копированием на этапе mklink.
         """

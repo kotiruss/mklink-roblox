@@ -2,7 +2,8 @@
 chcp 65001 >nul
 title Roblox Installer
 
-set INSTALL_DIR=D:\installers
+set "INSTALL_DIR=%~dp0..\install_roblox"
+if defined ROBLOX_INSTALL_DIR set "INSTALL_DIR=%ROBLOX_INSTALL_DIR%"
 
 if not exist "%INSTALL_DIR%" (
     echo [ERROR] Folder %INSTALL_DIR% does not exist.

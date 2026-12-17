@@ -10,15 +10,15 @@ r"""
   L3. Third-party на ВСЕХ дисках:
         Anaconda/Miniconda, WinPython (WPy64-*), PortableApps,
         MSYS2, Cygwin, Chocolatey, Scoop, pyenv-win
-  L4. Per-user: C:\Users\*\AppData\Local\Programs\Python, *\anaconda3,
+  L4. Per-user: <профили>\*\AppData\Local\Programs\Python, *\anaconda3,
         *\scoop, *\.pyenv\pyenv-win, WindowsApps
   L5. Широкий scan по всем дискам (если L0-L4 не дали результата):
         глубина ≤ 4, 15 сек/диск, стоп после 5 валидных кандидатов,
         пропуск Windows/WinSxS/$Recycle.Bin/ProgramData/temp/кэши.
 
 Junction/symlink: _add() резолвит realpath родительской папки, поэтому
-C:\Python312 → D:\Python312 и D:\Python312 → D:\Python312 считаются
-одним кандидатом (без дублей), а venv создаётся с корректным home.
+ссылка и её цель считаются одним кандидатом (без дублей), а venv
+создаётся с корректным home.
 """
 import os
 import re
@@ -31,6 +31,16 @@ from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parent
 VENV_DIR = PROJECT / ".venv"
+
+
+def _system_drive() -> str:
+    sd = os.environ.get("SystemDrive")
+    if sd:
+        return sd.rstrip("\\/") + os.sep
+    drive = Path(__file__).resolve().drive
+    if drive:
+        return drive.rstrip("\\/") + os.sep
+    return os.path.abspath(os.sep)
 
 # ---- ограничения широкого скана ----
 WIDE_SCAN_MAX_DEPTH = 4
@@ -98,8 +108,7 @@ def _is_valid_python_exe(p):
 def _add(result, seen, p):
     """
     Добавляет кандидата с резолвом junction/symlink родительской папки.
-    Так C:\\Python312 → D:\\Python312 (junction) и D:\\Python312 дают
-    один и тот же real path → нет дублей.
+    Так ссылка и её цель дают один и тот же real path → нет дублей.
     """
     if not p:
         return
@@ -272,8 +281,8 @@ def from_standard_dirs_all_drives(result, seen):
 
 def from_third_party_all_drives(result, seen):
     env = os.environ
-    home = Path(env.get("USERPROFILE", "C:/Users/Public"))
-    pd = Path(env.get("PROGRAMDATA", "C:/ProgramData"))
+    home = Path(env.get("USERPROFILE") or os.path.join(_system_drive(), "Users", "Public"))
+    pd = Path(env.get("PROGRAMDATA") or os.path.join(_system_drive(), "ProgramData"))
     pyenv_root_env = env.get("PYENV_ROOT") or env.get("PYENV")
     pyenv_root = Path(pyenv_root_env) if pyenv_root_env else (home / ".pyenv")
 
@@ -369,7 +378,7 @@ def from_third_party_all_drives(result, seen):
 # ============================================================
 
 def from_users(result, seen):
-    users_root = Path("C:/Users")
+    users_root = Path(os.path.join(_system_drive(), "Users"))
     if not users_root.exists():
         return
     try:

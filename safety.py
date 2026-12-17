@@ -109,14 +109,16 @@ def _known_zones(settings: dict) -> set:
 
 def _protected_ancestors(project_root: Path) -> List[Path]:
     env = os.environ
+    sd = (env.get("SystemDrive") or (Path(__file__).resolve().drive or "C:")).rstrip("\\/")
+    home = Path(env.get("USERPROFILE") or f"{sd}/Users/Default")
     return [
         project_root,
-        Path(env.get("SystemRoot", r"C:\Windows")),
-        Path(env.get("USERPROFILE", r"C:\Users\Default")),
-        Path(env.get("SystemDrive", "C:") + "/Users"),
-        Path(env.get("ProgramFiles", r"C:\Program Files")),
-        Path(env.get("ProgramFiles(x86)", r"C:\Program Files (x86)")),
-        Path(env.get("ProgramData", r"C:\ProgramData")),
+        Path(env.get("SystemRoot") or f"{sd}/Windows"),
+        home,
+        Path(f"{sd}/Users"),
+        Path(env.get("ProgramFiles") or f"{sd}/Program Files"),
+        Path(env.get("ProgramFiles(x86)") or f"{sd}/Program Files (x86)"),
+        Path(env.get("ProgramData") or f"{sd}/ProgramData"),
     ]
 
 

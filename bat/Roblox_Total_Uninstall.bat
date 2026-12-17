@@ -1,6 +1,12 @@
 @echo off
+setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
 title Roblox Total Uninstaller (Enhanced)
+
+set "PF=%ProgramFiles%"
+if not defined PF set "PF=%SystemDrive%\Program Files"
+set "PF86=%ProgramFiles(x86)%"
+if not defined PF86 set "PF86=%SystemDrive%\Program Files (x86)"
 
 :: /silent - без pause/timeout (запуск из RobloxFix, где stdin закрыт
 :: и подтверждение уже получено в интерфейсе)
@@ -30,20 +36,20 @@ ping -n 3 127.0.0.1 >nul 2>&1
 echo Done.
 
 echo [1.5] Detaching symlinks (target data is not touched)...
-for %%L in ("C:\Program Files\Roblox" "C:\Program Files (x86)\Roblox" "C:\Program Files (x86)\Roblox\Versions" "%LOCALAPPDATA%\Roblox") do (
+for %%L in ("%PF%\Roblox" "%PF86%\Roblox" "%PF86%\Roblox\Versions" "%LOCALAPPDATA%\Roblox") do (
     fsutil reparsepoint query "%%~L" >nul 2>&1 && rmdir "%%~L" >nul 2>&1
 )
 
 echo [2] Removing Program Files (x86)\Roblox...
-if exist "C:\Program Files (x86)\Roblox\" (
+if exist "%PF86%\Roblox\" (
     echo   Attempting to remove...
-    rd /s /q "C:\Program Files (x86)\Roblox" 2>nul
-    if exist "C:\Program Files (x86)\Roblox\" (
+    rd /s /q "%PF86%\Roblox" 2>nul
+    if exist "%PF86%\Roblox\" (
         echo   Failed. Trying with takeown/icacls...
-        takeown /f "C:\Program Files (x86)\Roblox" /r /d y >nul 2>&1
-        icacls "C:\Program Files (x86)\Roblox" /grant administrators:F /t >nul 2>&1
-        rd /s /q "C:\Program Files (x86)\Roblox" 2>nul
-        if exist "C:\Program Files (x86)\Roblox\" (
+        takeown /f "%PF86%\Roblox" /r /d y >nul 2>&1
+        icacls "%PF86%\Roblox" /grant administrators:F /t >nul 2>&1
+        rd /s /q "%PF86%\Roblox" 2>nul
+        if exist "%PF86%\Roblox\" (
             echo   Still failed. You may need to delete it manually.
         ) else (
             echo   Removed successfully.
@@ -56,15 +62,15 @@ if exist "C:\Program Files (x86)\Roblox\" (
 )
 
 echo [2.1] Removing Program Files\Roblox...
-if exist "C:\Program Files\Roblox\" (
+if exist "%PF%\Roblox\" (
     echo   Attempting to remove...
-    rd /s /q "C:\Program Files\Roblox" 2>nul
-    if exist "C:\Program Files\Roblox\" (
+    rd /s /q "%PF%\Roblox" 2>nul
+    if exist "%PF%\Roblox\" (
         echo   Failed. Trying with takeown/icacls...
-        takeown /f "C:\Program Files\Roblox" /r /d y >nul 2>&1
-        icacls "C:\Program Files\Roblox" /grant administrators:F /t >nul 2>&1
-        rd /s /q "C:\Program Files\Roblox" 2>nul
-        if exist "C:\Program Files\Roblox\" (
+        takeown /f "%PF%\Roblox" /r /d y >nul 2>&1
+        icacls "%PF%\Roblox" /grant administrators:F /t >nul 2>&1
+        rd /s /q "%PF%\Roblox" 2>nul
+        if exist "%PF%\Roblox\" (
             echo   Still failed. You may need to delete it manually.
         ) else (
             echo   Removed successfully.
