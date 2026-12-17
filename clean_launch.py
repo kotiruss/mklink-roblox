@@ -10,6 +10,7 @@ Python и передаёт сюда аргументы/настройки.
 - динамический поиск RobloxPlayerBeta.exe (Program Files / LocalAppData /
   все диски / пути из настроек), без зашитых путей;
 - ожидание настоящего окна RobloxPlayerBeta и удержание консоли ещё 3 сек.
+- никаких команд над DNS/сетью/VPN (без ipconfig /flushdns и т.п.).
 """
 from __future__ import annotations
 
@@ -342,13 +343,7 @@ def run(argv=None) -> int:
             logger.info("[no-launch] launch skipped")
             return 0
 
-        # 4. Проверяем CDN настроек (не блокирует запуск при неудаче).
-        if not hidden:
-            logger.info("  [cdn] checking Roblox settings CDN...")
-        from cdn_check import check_cdn
-        check_cdn(logger, attempts=3, timeout=6)
-
-        # 5. Запускаем и ждём настоящее окно Roblox, потом держим 3 сек.
+        # 4. Запускаем и ждём настоящее окно Roblox, потом держим 3 сек.
         if not _launch(exe, logger):
             return 1
 

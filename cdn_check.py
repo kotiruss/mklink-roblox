@@ -1,14 +1,10 @@
-"""Проверка Roblox CDN и сброс локальных причин ошибки критических настроек.
+"""Проверка доступности Roblox settings CDN (только чтение).
 
-Ошибка «Failed to download or apply critical settings» возникает, когда клиент
-не может получить настройки с clientsettingscdn.roblox.com или применить их.
-Помимо битого кэша/настроек, её вызывает неверный канал в реестре
-(HKCU\\SOFTWARE\\ROBLOX Corporation\\Environments\\RobloxPlayer\\Channel):
-клиент получает HTTP 403 на каждый запрос, и обычная очистка кэша не помогает.
+Модуль не меняет реестр, DNS, сетевые адаптеры и VPN-настройки: только
+HTTP-запрос и запись в лог. Никаких ipconfig /flushdns и подобных команд.
 """
 from __future__ import annotations
 
-import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -20,69 +16,6 @@ USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
-_CHANNEL_KEY = (
-    r"SOFTWARE\ROBLOX Corporation\Environments\RobloxPlayer\Channel"
-)
-_LIVE_CHANNELS = {"live", "production"}
-
-
-def reset_bad_channel(logger=None):
-    """Сбрасывает не-LIVE канал Roblox Player в LIVE.
-
-    Возвращает True, если что-то было исправлено. Ошибки доступа не мешают
-    работе: просто пропускаем.
-    """
-    try:
-        import winreg
-    except ImportError:
-        return False
-    fixed = False
-    try:
-        with winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER, _CHANNEL_KEY, 0,
-            winreg.KEY_READ | winreg.KEY_SET_VALUE,
-        ) as key:
-            i = 0
-            values = []
-            while True:
-                try:
-                    name, data, _typ = winreg.EnumValue(key, i)
-                except OSError:
-                    break
-                i += 1
-                values.append((name, data))
-            for name, data in values:
-                if not isinstance(data, str):
-                    continue
-                channel = data.strip()
-                if channel and channel.lower() not in _LIVE_CHANNELS:
-                    try:
-                        winreg.SetValueEx(key, name, 0, winreg.REG_SZ, "LIVE")
-                        fixed = True
-                        if logger:
-                            logger.warning(
-                                f"[cdn] канал Roblox '{channel}' сброшен в LIVE "
-                                f"(ключ {name})"
-                            )
-                    except OSError as e:
-                        if logger:
-                            logger.warning(f"[cdn] не удалось сбросить канал: {e}")
-    except FileNotFoundError:
-        pass
-    except OSError:
-        pass
-    return fixed
-
-
-def flush_dns():
-    try:
-        r = subprocess.run(
-            ["ipconfig", "/flushdns"], capture_output=True, text=True,
-            timeout=15,
-        )
-        return r.returncode == 0
-    except Exception:
-        return False
 
 
 def _fetch(url, timeout=8):
@@ -107,10 +40,8 @@ def check_cdn(logger=None, attempts=2, timeout=7):
         if attempt < attempts:
             if logger:
                 logger.warning(
-                    f"[cdn] попытка {attempt}/{attempts} не удалась ({last_err}); "
-                    "сбрасываю DNS-кэш..."
+                    f"[cdn] попытка {attempt}/{attempts} не удалась ({last_err})"
                 )
-            flush_dns()
             time.sleep(1.5)
     if logger:
         logger.error(
