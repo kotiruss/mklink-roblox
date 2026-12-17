@@ -19,13 +19,22 @@ class ProcessManager:
         self.logger = logger
 
     @staticmethod
-    def _is_running(proc):
-        cmd = f'tasklist /fi "imagename eq {proc}" /fo csv /nh'
-        result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
-        return result.returncode == 0 and proc.lower() in result.stdout.lower()
+    def _running_names():
+        """Один вызов tasklist на весь список процессов."""
+        result = subprocess.run(
+            "tasklist /fo csv /nh", shell=True, capture_output=True, text=True)
+        names = set()
+        if result.returncode == 0:
+            for line in result.stdout.splitlines():
+                if line.startswith('"'):
+                    parts = line.split('"')
+                    if len(parts) >= 2:
+                        names.add(parts[1].lower())
+        return names
 
     def running_processes(self):
-        return [proc for proc in PROCESSES if self._is_running(proc)]
+        names = self._running_names()
+        return [proc for proc in PROCESSES if proc.lower() in names]
 
     def kill_processes(self):
         killed = []
@@ -51,9 +60,10 @@ class ProcessManager:
         title = "CHECK PROCESSES" + (" (AFTER NUKE)" if after_nuke else "")
         self.logger.info(f"[STEP] {title}")
         self.logger.info("-" * 60)
+        names = self._running_names()
         running = []
         for proc in PROCESSES:
-            if self._is_running(proc):
+            if proc.lower() in names:
                 running.append(proc)
                 self.logger.warning(f"{proc} - RUNNING")
             else:
