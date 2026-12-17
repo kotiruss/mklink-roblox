@@ -17,6 +17,7 @@ from file_operations import FileOperations
 from symlink_manager import SymlinkManager
 from installer_manager import InstallerManager
 from settings import load_settings
+from cdn_check import check_cdn, reset_bad_channel
 
 # ============================================================
 # CLI FLAGS (локальные, config.py менять не нужно)
@@ -50,12 +51,101 @@ def ask_yes_no(question, auto=None):
             print("Введите y или n")
 
 
-def _safe_rmtree(p: Path):
+def _on_rm_error(func, path, _exc):
     try:
-        if p and p.exists():
-            shutil.rmtree(p, ignore_errors=True)
-    except Exception:
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+    except OSError:
         pass
+
+
+def _safe_rmtree(p: Path, logger=None) -> bool:
+    """Удаляет папку/файл, повторяя попытку при блокировке/read-only.
+
+    Ссылку (symlink/junction) снимает, НЕ трогая её цель: иначе очистка
+    могла бы уйти в перенесённую папку на другом диске.
+    """
+    if not p or not _lstat_exists(p):
+        return True
+    if _is_reparse(p):
+        for fn in (os.rmdir, os.unlink):
+            try:
+                fn(str(p))
+                break
+            except OSError:
+                continue
+        return not _lstat_exists(p)
+    try:
+        if not p.is_dir():
+            os.chmod(str(p), stat.S_IWRITE)
+            p.unlink()
+            return not _lstat_exists(p)
+    except OSError:
+        pass
+    for attempt in range(4):
+        try:
+            try:
+                shutil.rmtree(str(p), onexc=_on_rm_error)
+            except TypeError:
+                shutil.rmtree(str(p), onerror=_on_rm_error)
+        except Exception:
+            pass
+        if not _lstat_exists(p):
+            return True
+        if attempt < 3:
+            time.sleep(0.4)
+    if logger:
+        logger.warning(f"[cleanup] не удалось удалить: {p}")
+    return False
+
+
+# Папки кэша внутри %LOCALAPPDATA%\\Roblox. Новые версии Roblox (2025-2026)
+# держат HTTP/контентный кэш в rbx-storage*, LocalStorage и т.п. — без них
+# очистка старых http/Cache перестала лечить ошибку запуска.
+CACHE_DIRS = [
+    "http", "Cache", "Crashpad", "Packages", "PlatformContent",
+    "Downloads", "OTAPatchBackups", "RobloxPlayerInstaller",
+    "rbx-storage", "rbx-storage-sc", "LocalStorage", "Analytics",
+]
+
+SETTINGS_FILES = [
+    "GlobalBasicSettings_13.xml",
+    "GlobalSettings_13.xml",
+    "GlobalBasicSettings_13_Studio.xml",
+]
+
+
+def _backup_settings(base: Path, logger=None):
+    """Убирает в бэкап настройки/FFlags, которые могут ломать запуск.
+
+    Roblox пересоздаёт их с нуля. Бэкап остаётся рядом в FixBackup_*,
+    так что пользовательские FFlags и настройки не теряются безвозвратно.
+    """
+    items = []
+    cs = base / "ClientSettings"
+    if _lstat_exists(cs):
+        items.append(cs)
+    for name in SETTINGS_FILES:
+        item = base / name
+        if _lstat_exists(item):
+            items.append(item)
+    if not items:
+        return
+    backup = base / time.strftime("FixBackup_%Y%m%d_%H%M%S")
+    try:
+        backup.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        if logger:
+            logger.warning(f"[cleanup] не удалось создать бэкап настроек {backup}: {e}")
+        return
+    for item in items:
+        try:
+            shutil.move(str(item), str(backup / item.name))
+            if logger:
+                logger.info(f"[cleanup] настройки перемещены в бэкап: {item.name}")
+        except OSError as e:
+            if logger:
+                logger.warning(f"[cleanup] не удалось убрать {item}: {e}")
 
 
 def _norm(p) -> str:
@@ -87,36 +177,32 @@ def _dir_nonempty(p: Path) -> bool:
         return True
 
 
-def cleanup():
+def cleanup(logger=None):
     temp = os.environ.get("TEMP")
     if temp:
-        _safe_rmtree(Path(temp) / "Roblox")
+        _safe_rmtree(Path(temp) / "Roblox", logger)
 
     localappdata = os.environ.get("LOCALAPPDATA")
     if localappdata:
         base = Path(localappdata) / "Roblox"
-        for sub in ["http", "Cache", "Crashpad", "Packages",
-                    "PlatformContent", "Downloads", "OTAPatchBackups",
-                    "RobloxPlayerInstaller"]:
-            _safe_rmtree(base / sub)
+        for sub in CACHE_DIRS:
+            _safe_rmtree(base / sub, logger)
+        _backup_settings(base, logger)
 
     sysroot = os.environ.get("SystemRoot")
     if sysroot:
         prefetch = Path(sysroot) / "Prefetch"
         if prefetch.exists():
             for f in prefetch.glob("*ROBLOX*.pf"):
-                try:
-                    f.unlink(missing_ok=True)
-                except Exception:
-                    pass
+                _safe_rmtree(f, logger)
 
     programdata = os.environ.get("ProgramData")
     if programdata:
-        _safe_rmtree(Path(programdata) / "Roblox")
+        _safe_rmtree(Path(programdata) / "Roblox", logger)
 
     appdata = os.environ.get("APPDATA")
     if appdata:
-        _safe_rmtree(Path(appdata) / "Roblox")
+        _safe_rmtree(Path(appdata) / "Roblox", logger)
 
 
 # ============================================================
@@ -170,11 +256,20 @@ def run_fix(logger, do_mklink=False, skip_nuke=False,
         logger.info("\n" + "=" * 60)
         logger.info("STAGE 1: CLEANUP")
         logger.info("=" * 60)
-        cleanup()
+        # Сначала останавливаем Roblox: иначе процессы держат файлы кэша,
+        # удаление молча пропускает их и очистка «не фиксит» ошибку.
         process_mgr.kill_processes()
         if not process_mgr.check_processes(after_nuke=True):
-            logger.error("Processes still running.")
-            return False
+            process_mgr.kill_processes()
+            if not process_mgr.check_processes(after_nuke=True):
+                logger.error("Processes still running.")
+                return False
+        reset_bad_channel(logger)
+        cleanup(logger)
+        if not process_mgr.check_processes(after_nuke=True):
+            logger.error("Roblox processes are running after cleanup.")
+            process_mgr.kill_processes()
+        check_cdn(logger)
     else:
         logger.info("Cleanup skipped.")
 
@@ -259,7 +354,8 @@ def run_installer_only(logger) -> bool:
 def _bat_managed_paths():
     """Пути, которые Roblox_Total_Uninstall.bat удаляет безусловно."""
     env = os.environ
-    out = [Path(r"C:\Program Files (x86)\Roblox")]
+    out = [Path(r"C:\Program Files (x86)\Roblox"),
+           Path(r"C:\Program Files\Roblox")]
     for var in ("LOCALAPPDATA", "APPDATA", "PROGRAMDATA", "TEMP"):
         base = env.get(var)
         if base:

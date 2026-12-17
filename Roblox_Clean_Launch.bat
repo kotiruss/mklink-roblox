@@ -69,10 +69,10 @@ if "%DRY_RUN%"=="1" (
     >>"%LOG%" echo [dry-run] would kill Roblox processes
     if "%HIDDEN%"=="0" echo   [dry-run] kill Roblox processes
 ) else (
-    for %%P in (RobloxPlayerBeta.exe RobloxStudioBeta.exe RobloxPlayerBeacon.exe RobloxCrashHandler.exe) do (
-        taskkill /f /im "%%P" >nul 2>&1
+    for %%P in (RobloxPlayerBeta.exe RobloxStudioBeta.exe RobloxPlayerBeacon.exe RobloxCrashHandler.exe RobloxPlayerLauncher.exe RobloxStudioLauncherBeta.exe RobloxStudioLauncher.exe RobloxPlayerInstaller.exe RobloxStudioInstaller.exe) do (
+        taskkill /f /t /im "%%P" >nul 2>&1
     )
-    ping -n 2 127.0.0.1 >nul
+    call :wait_exit
 )
 
 rem ---- 2. Чистим кэш (как cleanup() в проекте, без MKLink) ----
@@ -87,6 +87,10 @@ if defined LOCALAPPDATA (
     call :remove "%LOCALAPPDATA%\Roblox\Downloads"
     call :remove "%LOCALAPPDATA%\Roblox\OTAPatchBackups"
     call :remove "%LOCALAPPDATA%\Roblox\RobloxPlayerInstaller"
+    call :remove "%LOCALAPPDATA%\Roblox\rbx-storage"
+    call :remove "%LOCALAPPDATA%\Roblox\rbx-storage-sc"
+    call :remove "%LOCALAPPDATA%\Roblox\LocalStorage"
+    call :remove "%LOCALAPPDATA%\Roblox\Analytics"
 )
 
 if defined APPDATA call :remove "%APPDATA%\Roblox"
@@ -127,12 +131,50 @@ if "%NO_LAUNCH%"=="1" (
     exit /b 0
 )
 
+rem ---- 3.5. Проверяем доступность Roblox settings CDN ----
+rem Ошибка «Failed to download or apply critical settings» часто приходит,
+rem когда CDN не отвечает с первого раза. Пробуем несколько раз, между
+rem попытками сбрасываем DNS-кэш.
+set "CDN_TRY=0"
+:cdn_check
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'https://clientsettingscdn.roblox.com/v2/settings/application/PCDesktopClient' -TimeoutSec 8; if ($r.StatusCode -ge 400) { exit 1 } } catch { exit 1 }" >nul 2>&1
+if not errorlevel 1 goto :cdn_ok
+ipconfig /flushdns >nul 2>&1
+set /a CDN_TRY+=1
+if %CDN_TRY% GEQ 3 goto :cdn_fail
+>>"%LOG%" echo [warn] CDN check failed, attempt %CDN_TRY%, DNS flushed
+ping -n 3 127.0.0.1 >nul
+goto :cdn_check
+:cdn_fail
+>>"%LOG%" echo [warn] Roblox CDN unreachable after 3 attempts
+if "%HIDDEN%"=="0" echo   [warn] Roblox CDN unreachable (check VPN/proxy/DNS/firewall)
+:cdn_ok
+
 rem ---- 4. Запускаем ОТДЕЛЬНЫЙ процесс и сразу выходим ----
 rem start без /wait: батник завершается, Roblox продолжает работать.
 start "" /d "%ROBLOX_DIR%" "%ROBLOX_EXE%"
 
 >>"%LOG%" echo [done] Roblox started, script exits
 exit /b 0
+
+rem ============================================================
+rem  ОЖИДАНИЕ ЗАВЕРШЕНИЯ ПРОЦЕССОВ (до 15 сек)
+rem ============================================================
+:wait_exit
+set "WAIT_N=0"
+:wait_exit_loop
+set "PROC_ALIVE=0"
+for %%P in (RobloxPlayerBeta.exe RobloxStudioBeta.exe RobloxPlayerBeacon.exe RobloxCrashHandler.exe RobloxPlayerLauncher.exe RobloxStudioLauncherBeta.exe RobloxStudioLauncher.exe RobloxPlayerInstaller.exe RobloxStudioInstaller.exe) do (
+    tasklist /fi "imagename eq %%P" /fo csv /nh 2>nul | find /i "%%P" >nul && set "PROC_ALIVE=1"
+)
+if "%PROC_ALIVE%"=="0" exit /b 0
+set /a WAIT_N+=1
+if %WAIT_N% GEQ 30 (
+    >>"%LOG%" echo [warn] Roblox processes still running after 15s
+    exit /b 0
+)
+ping -n 2 127.0.0.1 >nul
+goto :wait_exit_loop
 
 rem ============================================================
 rem  ПОИСК
