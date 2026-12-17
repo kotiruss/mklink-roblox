@@ -1,6 +1,6 @@
 # Project rules: mklinkRoblox
 
-Repository: `https://github.com/kotiruss/mklink-roblox` (private). GitHub is the only hub between host and VM.
+Repository: `https://github.com/kotiruss/mklink-roblox` (public). GitHub is the only hub between host and VM.
 
 ## Scope
 - Work only in this project directory and `<root>\_out` (release archives).

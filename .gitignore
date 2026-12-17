@@ -31,3 +31,7 @@ logs/
 # os
 Thumbs.db
 desktop.ini
+
+# machine-specific user settings and shortcuts stay local
+settings.json
+*.lnk

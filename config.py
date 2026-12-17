@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from settings import load_settings
+from settings import load_settings, default_versions_path
 
 # ============================================================
 # PATHS & CLI FLAGS
@@ -30,8 +30,24 @@ EXCLUDE_DIRS = [
     "$Recycle.Bin", "System Volume Information",
 ]
 ROBLOX_EXE = "RobloxPlayerBeta.exe"
-VERSIONS_DEFAULT = "C:/Program Files (x86)/Roblox/Versions"
+VERSIONS_DEFAULT = default_versions_path()
 _log = logging.getLogger("RobloxFix")
+
+
+def _default_program_files_roblox() -> Path:
+    """Roblox в Program Files на этой машине (без зашитой буквы диска)."""
+    candidates = []
+    for var in ("PROGRAMFILES", "PROGRAMFILES(X86)"):
+        base = os.environ.get(var)
+        if base:
+            candidates.append(Path(base) / "Roblox")
+    for cand in candidates:
+        if cand.exists():
+            return cand
+    if candidates:
+        return candidates[0]
+    sd = os.environ.get("SystemDrive") or (Path(__file__).resolve().drive or "C:")
+    return Path(str(sd).rstrip("\\/") + "/Program Files/Roblox")
 
 # ============================================================
 # DETECTION CACHE
@@ -267,7 +283,7 @@ def get_mappings(force_refresh: bool = False) -> List[Tuple[Path, Path]]:
     target_data = Path(settings["target_data"])
 
     if client is None:
-        client = Path("C:/Program Files (x86)/Roblox")
+        client = _default_program_files_roblox()
     if data is None:
         data = Path(os.environ.get("LOCALAPPDATA", "")) / "Roblox"
 

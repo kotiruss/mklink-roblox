@@ -99,7 +99,7 @@ def detect_installed_roblox() -> List[Tuple[str, str]]:
             if _looks_like_roblox_install(p):
                 findings.append(("Папка (диск)", str(p)))
             elif rel.name == "Roblox" and _dir_has_content(p):
-                # D:\Roblox с данными, но без exe — скорее mklink-цель
+                # <диск>:\Roblox с данными, но без exe — скорее mklink-цель
                 findings.append(("Папка (данные)", str(p)))
 
     # ---- 3. Пользовательские папки ----

@@ -101,9 +101,12 @@ if (-not $Wide) {
         Emit-Glob (Join-Path $env:USERPROFILE 'scoop\apps\python*\current\python.exe')
         Emit-Glob (Join-Path $env:USERPROFILE '.pyenv\pyenv-win\versions\*\python.exe')
     }
-    Emit-Glob 'C:\Users\*\AppData\Local\Programs\Python\Python*\python.exe'
-    Emit-Glob 'C:\Users\*\anaconda3\python.exe'
-    Emit-Glob 'C:\Users\*\miniconda3\python.exe'
+    $usersRoot = if ($env:USERPROFILE) { Split-Path -Parent $env:USERPROFILE } else { Join-Path $env:SystemDrive 'Users' }
+    if ($usersRoot) {
+        Emit-Glob (Join-Path $usersRoot '*\AppData\Local\Programs\Python\Python*\python.exe')
+        Emit-Glob (Join-Path $usersRoot '*\anaconda3\python.exe')
+        Emit-Glob (Join-Path $usersRoot '*\miniconda3\python.exe')
+    }
     exit 0
 }
 

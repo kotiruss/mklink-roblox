@@ -1,7 +1,5 @@
 import ctypes
 import os
-import shutil
-import stat
 import subprocess
 import sys
 import time
@@ -18,6 +16,16 @@ from symlink_manager import SymlinkManager
 from installer_manager import InstallerManager
 from settings import load_settings
 from cdn_check import check_cdn
+from cleanup_core import (
+    PROTECTED_DIRS,
+    PROTECTED_SUFFIXES,
+    SETTINGS_FILES,
+    _is_reparse,
+    _lstat_exists,
+    _on_rm_error,
+    _safe_rmtree,
+    cleanup,
+)
 
 # ============================================================
 # CLI FLAGS (локальные, config.py менять не нужно)
@@ -26,8 +34,6 @@ from cdn_check import check_cdn
 # ============================================================
 UNINSTALL_CLI = "--uninstall" in sys.argv
 DRY_RUN = "--dry-run" in sys.argv
-
-_REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 
 
 # ============================================================
@@ -51,98 +57,12 @@ def ask_yes_no(question, auto=None):
             print("Введите y или n")
 
 
-def _on_rm_error(func, path, _exc):
-    try:
-        os.chmod(path, stat.S_IWRITE)
-        func(path)
-    except OSError:
-        pass
-
-
-def _safe_rmtree(p: Path, logger=None) -> bool:
-    """Удаляет папку/файл, повторяя попытку при блокировке/read-only.
-
-    Ссылку (symlink/junction) снимает, НЕ трогая её цель: иначе очистка
-    могла бы уйти в перенесённую папку на другом диске.
-    """
-    if not p or not _lstat_exists(p):
-        return True
-    if _is_reparse(p):
-        for fn in (os.rmdir, os.unlink):
-            try:
-                fn(str(p))
-                break
-            except OSError:
-                continue
-        return not _lstat_exists(p)
-    try:
-        if not p.is_dir():
-            os.chmod(str(p), stat.S_IWRITE)
-            p.unlink()
-            return not _lstat_exists(p)
-    except OSError:
-        pass
-    for attempt in range(4):
-        try:
-            try:
-                shutil.rmtree(str(p), onexc=_on_rm_error)
-            except TypeError:
-                shutil.rmtree(str(p), onerror=_on_rm_error)
-        except Exception:
-            pass
-        if not _lstat_exists(p):
-            return True
-        if attempt < 3:
-            time.sleep(0.4)
-    if logger:
-        logger.warning(f"[cleanup] не удалось удалить: {p}")
-    return False
-
-
-# Очистка %LOCALAPPDATA%\\Roblox: чистим всё, КРОМЕ настроек пользователя,
-# залогиненности и установленных файлов/плагинов.
-#
-# Защищаем (не удаляем и не перемещаем):
-# - LocalStorage: RobloxCookies.dat (DPAPI-cookie сессии = логин),
-#   appStorage.json (пользовательские данные/настройки приложения);
-# - ClientSettings: ClientAppSettings.json (FFlags/настройки клиента-лаунчера);
-# - XML-настройки в корне (GlobalBasicSettings_13.xml — настройки плеера,
-#   GlobalSettings_13.xml, GlobalBasicSettings_13_Studio.xml);
-# - Versions: установленные версии Roblox;
-# - Plugins / InstalledPlugins: плагины Studio.
-# Остальное (http, Cache, Crashpad, rbx-storage*, logs, Analytics, Packages,
-# PlatformContent, Downloads, OTAPatchBackups, RobloxPlayerInstaller и новые
-# кэши) удаляется.
-PROTECTED_DIRS = {
-    "LocalStorage", "ClientSettings", "Versions", "Plugins", "InstalledPlugins",
-}
-PROTECTED_SUFFIXES = {".xml"}
-
-SETTINGS_FILES = [
-    "GlobalBasicSettings_13.xml",
-    "GlobalSettings_13.xml",
-    "GlobalBasicSettings_13_Studio.xml",
-]
+# Очистка живёт в cleanup_core.py (единое Python-ядро, без дублей в bat).
+# Здесь оставлены только мелкие helper'ы для uninstall-логики.
 
 
 def _norm(p) -> str:
     return os.path.normcase(os.path.normpath(str(p)))
-
-
-def _lstat_exists(p: Path) -> bool:
-    """exists() у битого симлинка даёт False — смотрим lstat."""
-    try:
-        os.lstat(str(p))
-        return True
-    except OSError:
-        return False
-
-
-def _is_reparse(p: Path) -> bool:
-    try:
-        return bool(getattr(os.lstat(str(p)), "st_file_attributes", 0) & _REPARSE)
-    except OSError:
-        return False
 
 
 def _dir_nonempty(p: Path) -> bool:
@@ -152,40 +72,6 @@ def _dir_nonempty(p: Path) -> bool:
             return next(it, None) is not None
     except OSError:
         return True
-
-
-def cleanup(logger=None):
-    temp = os.environ.get("TEMP")
-    if temp:
-        _safe_rmtree(Path(temp) / "Roblox", logger)
-
-    localappdata = os.environ.get("LOCALAPPDATA")
-    if localappdata:
-        base = Path(localappdata) / "Roblox"
-        try:
-            entries = list(base.iterdir()) if base.is_dir() else []
-        except OSError as e:
-            entries = []
-            if logger:
-                logger.warning(f"[cleanup] не удалось прочитать {base}: {e}")
-        protected = {name.lower() for name in PROTECTED_DIRS}
-        for entry in entries:
-            name = entry.name
-            if name.lower() in protected:
-                continue
-            if entry.is_file() and entry.suffix.lower() in PROTECTED_SUFFIXES:
-                continue
-            _safe_rmtree(entry, logger)
-
-    sysroot = os.environ.get("SystemRoot")
-    if sysroot:
-        prefetch = Path(sysroot) / "Prefetch"
-        if prefetch.exists():
-            for f in prefetch.glob("*ROBLOX*.pf"):
-                _safe_rmtree(f, logger)
-
-    # %APPDATA%\\Roblox и %ProgramData%\\Roblox целиком не удаляем:
-    # там могут быть пользовательские данные/сессия, а не только кэш.
 
 
 # ============================================================
@@ -248,7 +134,7 @@ def run_fix(logger, do_mklink=False, skip_nuke=False,
                 logger.error("Processes still running.")
                 return False
         # Настройки лаунчера/плеера (в т.ч. Channel в реестре) не меняем.
-        cleanup(logger)
+        cleanup(logger, dry_run=DRY_RUN)
         if not process_mgr.check_processes(after_nuke=True):
             logger.error("Roblox processes are running after cleanup.")
             process_mgr.kill_processes()
@@ -337,8 +223,15 @@ def run_installer_only(logger) -> bool:
 def _bat_managed_paths():
     """Пути, которые Roblox_Total_Uninstall.bat удаляет безусловно."""
     env = os.environ
-    out = [Path(r"C:\Program Files (x86)\Roblox"),
-           Path(r"C:\Program Files\Roblox")]
+    out = []
+    for var in ("PROGRAMFILES(X86)", "PROGRAMFILES"):
+        base = env.get(var)
+        if base:
+            out.append(Path(base) / "Roblox")
+    if not out:
+        sd = (env.get("SystemDrive") or (Path(__file__).resolve().drive or "C:"))
+        sd = sd.rstrip("\\/")
+        out.append(Path(f"{sd}/Program Files/Roblox"))
     for var in ("LOCALAPPDATA", "APPDATA", "PROGRAMDATA", "TEMP"):
         base = env.get(var)
         if base:

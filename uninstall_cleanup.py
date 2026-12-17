@@ -147,7 +147,8 @@ def remove_registry_keys(logger) -> None:
 
 def remove_prefetch(logger) -> None:
     """Аналог шага [7] bat."""
-    pf = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Prefetch"
+    sd = (os.environ.get("SystemDrive") or (Path(__file__).resolve().drive or "C:")).rstrip("\\/")
+    pf = Path(os.environ.get("SystemRoot") or f"{sd}/Windows") / "Prefetch"
     try:
         for f in pf.glob("*ROBLOX*.pf"):
             try:
@@ -336,7 +337,7 @@ def remove_leftovers(logger, settings: dict, project_root=None,
             failed.append(p)
             ok = False
 
-    # ---- 2) затем реальные папки (в т.ч. цели mklink на D:/E:) ----
+    # ---- 2) затем реальные папки (в т.ч. цели mklink на других дисках) ----
     for d in targets:
         p = d.path
         if not _exists_any(p):
@@ -377,7 +378,7 @@ def verify_leftovers(logger, settings: dict, project_root=None, decisions=None):
     """
     Проверка ПОСЛЕ удаления. Главное — пройтись по исполненному плану:
     после снятия ссылок цели больше не находятся мелким сканом, и раньше
-    verify рапортовал «чисто», оставляя D:\\RobloxData на диске.
+    verify рапортовал «чисто», оставляя цель mklink на диске.
     Ничего не удаляет.
     """
     root = Path(project_root or PROJECT_ROOT)
