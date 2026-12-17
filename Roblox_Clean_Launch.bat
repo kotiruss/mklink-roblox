@@ -8,8 +8,9 @@ chcp 65001 >nul
 title Roblox Clean + Launch
 
 rem ---------------- НАСТРОЙКИ ----------------
-rem 1 = скрыть окно (тихий режим), 0 = показывать прогресс
-set "HIDE_WINDOW=1"
+rem 0 = показывать окно и держать его до успешного запуска Roblox
+rem 1 = тихий режим (для ярлыка/автозапуска)
+set "HIDE_WINDOW=0"
 
 rem Явный путь к RobloxPlayerBeta.exe.
 rem Пусто = автоматически найти самый свежий.
@@ -149,12 +150,29 @@ goto :cdn_check
 if "%HIDDEN%"=="0" echo   [warn] Roblox CDN unreachable (check VPN/proxy/DNS/firewall)
 :cdn_ok
 
-rem ---- 4. Запускаем ОТДЕЛЬНЫЙ процесс и сразу выходим ----
-rem start без /wait: батник завершается, Roblox продолжает работать.
+rem ---- 4. Запускаем Roblox и ждём появления его окна ----
+rem Окно cmd не закрываем, пока у RobloxPlayerBeta.exe не появится
+rem настоящее окно (MainWindowHandle != 0), максимум 60 секунд.
 start "" /d "%ROBLOX_DIR%" "%ROBLOX_EXE%"
+if errorlevel 1 goto :launch_failed
 
->>"%LOG%" echo [done] Roblox started, script exits
+powershell -NoProfile -Command "$deadline = (Get-Date).AddSeconds(60); while ((Get-Date) -lt $deadline) { $p = Get-Process RobloxPlayerBeta -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }; if ($p) { exit 0 }; Start-Sleep -Milliseconds 500 }; exit 1"
+if errorlevel 1 goto :launch_failed
+
+rem окно Roblox уже на экране — держим консоль ещё 3 секунды
+ping -n 4 127.0.0.1 >nul
+
+>>"%LOG%" echo [done] Roblox launched, window visible
+if "%HIDDEN%"=="0" echo   [ok] Roblox launched
 exit /b 0
+
+:launch_failed
+>>"%LOG%" echo [error] Roblox window did not appear, see log
+if "%HIDDEN%"=="0" (
+    echo   [error] Roblox window did not appear. Log: "%LOG%"
+    pause
+)
+exit /b 1
 
 rem ============================================================
 rem  ОЖИДАНИЕ ЗАВЕРШЕНИЯ ПРОЦЕССОВ (до 15 сек)
@@ -235,4 +253,5 @@ rem ============================================================
 >>"%LOG%" echo [error] RobloxPlayerBeta.exe not found
 if "%HIDDEN%"=="0" echo   [error] RobloxPlayerBeta.exe not found
 powershell -NoProfile -Command "Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('RobloxPlayerBeta.exe не найден. Укажи путь в ROBLOX_EXE в начале Roblox_Clean_Launch.bat.','Roblox Clean Launch','OK','Warning')" >nul 2>&1
+if "%HIDDEN%"=="0" pause
 exit /b 2
