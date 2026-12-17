@@ -142,8 +142,8 @@ def edit_uninstall_scan_seconds(screen, s) -> None:
             screen.refresh_list()
 
     screen.app.push_screen(
-        NumberInputScreen("Скан при удалении: секунд на диск",
-                          int(s.get("uninstall_scan_seconds", 90))),
+        NumberInputScreen("Скан при удалении: секунд на диск (макс. 15)",
+                          int(s.get("uninstall_scan_seconds", 10))),
         callback=_after,
     )
 

@@ -39,7 +39,7 @@ from typing import Iterable, List, Optional, Tuple
 from config import PROJECT_ROOT, LOGS_DIR
 from roblox_scan import (discover, key as _key,
                          is_link as _is_link, exists_any as _exists_any,
-                         DEFAULT_SECONDS_PER_DRIVE)
+                         DEFAULT_SECONDS_PER_DRIVE, MAX_SECONDS_PER_DRIVE)
 from safety import classify, final_guard, AUTO, ASK, NEVER
 
 _HAS_ONEXC = "onexc" in inspect.signature(shutil.rmtree).parameters
@@ -180,6 +180,13 @@ def build_plan(settings: dict, logger, project_root=None, deep: bool = True,
                                       or DEFAULT_SECONDS_PER_DRIVE)
         except (TypeError, ValueError):
             seconds_per_drive = DEFAULT_SECONDS_PER_DRIVE
+    # Ограничиваем бюджет, чтобы «Полное удаление» не висело минутами
+    # (в старых settings.json могло остаться 90-180 сек/диск).
+    try:
+        seconds_per_drive = max(1.0, min(float(seconds_per_drive),
+                                         MAX_SECONDS_PER_DRIVE))
+    except (TypeError, ValueError):
+        seconds_per_drive = DEFAULT_SECONDS_PER_DRIVE
 
     cands, coverage = discover(settings, logger, deep=deep,
                                seconds_per_drive=seconds_per_drive,

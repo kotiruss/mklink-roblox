@@ -96,6 +96,12 @@ them is a bug and must be rejected.
      tweaks, `rasdial`. They break the user's VPN.
    - CDN check is read-only HTTP + log only (or absent). The launcher must not
      run any command that changes DNS/network state.
+8. **Full uninstall must show results quickly, not hang on scanning.**
+   - Deep drive scan budget is clamped (`DEFAULT_SECONDS_PER_DRIVE = 10`,
+     `MAX_SECONDS_PER_DRIVE = 15`); old saved `uninstall_scan_seconds` values
+     (90-180) must not freeze the review screen for minutes.
+   - Log the start of each drive scan and keep known-locations/registry/profile
+     discovery fast; the review screen must open after a bounded wait.
 
 ## Branches
 - `main` is the truth and the **only working branch**: work, commit, push and release
