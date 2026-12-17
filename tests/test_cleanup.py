@@ -41,23 +41,47 @@ class CleanupTests(unittest.TestCase):
         self.assertTrue(main._safe_rmtree(d))
         self.assertFalse(d.exists())
 
-    def test_cleanup_removes_safe_cache_and_preserves_login_and_versions(self):
+    def test_cleanup_removes_everything_except_login_settings_and_install(self):
         base = self.local / "Roblox"
         base.mkdir()
-        for name in main.CACHE_DIRS:
+
+        # Всё, что не настройки/логин/установка/плагины — должно удаляться.
+        caches = [
+            "http", "Cache", "Crashpad", "Packages", "PlatformContent",
+            "Downloads", "OTAPatchBackups", "RobloxPlayerInstaller",
+            "Analytics", "rbx-storage", "rbx-storage-sc", "logs",
+            "SomeFutureCache",
+        ]
+        for name in caches:
             d = base / name
             d.mkdir(exist_ok=True)
             (d / "data.bin").write_bytes(b"cache")
-        protected = ["LocalStorage", "rbx-storage", "rbx-storage-sc", "logs"]
-        for name in protected:
-            d = base / name
-            d.mkdir(exist_ok=True)
-            (d / "session.dat").write_bytes(b"login")
-        cookies = base / "LocalStorage" / "RobloxCookies.dat"
-        cookies.write_bytes(b"encrypted-session-cookie")
+        for fname in ("rbx-storage.db", "rbx-storage.db-shm",
+                      "rbx-storage.db-wal", "rbx-storage.id"):
+            (base / fname).write_bytes(b"cache")
+
+        # Залогиненность: LocalStorage + RobloxCookies.dat.
+        local_storage = base / "LocalStorage"
+        local_storage.mkdir()
+        (local_storage / "RobloxCookies.dat").write_bytes(b"encrypted-session-cookie")
+        (local_storage / "appStorage.json").write_text('{"user":"x"}', encoding="utf-8")
+
+        # Настройки лаунчера/плеера: ClientSettings и XML в корне.
+        cs = base / "ClientSettings"
+        cs.mkdir()
+        (cs / "ClientAppSettings.json").write_text('{"FFlagTest": true}', encoding="utf-8")
+        for name in main.SETTINGS_FILES:
+            (base / name).write_text("<Settings/>", encoding="utf-8")
+        (base / "ExtraSettings.xml").write_text("<Settings/>", encoding="utf-8")
+
+        # Установка и плагины Studio.
         versions = base / "Versions" / "version-test"
         versions.mkdir(parents=True)
         (versions / "RobloxPlayerBeta.exe").write_bytes(b"exe")
+        plugins = base / "Plugins"
+        plugins.mkdir()
+        (plugins / "MyPlugin.rbxm").write_bytes(b"plugin")
+
         (self.temp / "Roblox").mkdir()
         (self.temp / "Roblox" / "x.tmp").write_text("x")
         (self.roaming / "Roblox").mkdir()
@@ -69,36 +93,31 @@ class CleanupTests(unittest.TestCase):
         with mock.patch.dict(os.environ, self._env(), clear=False):
             main.cleanup()
 
-        for name in main.CACHE_DIRS:
+        for name in caches:
             self.assertFalse((base / name).exists(), name)
-        for name in protected:
-            self.assertTrue((base / name / "session.dat").exists(), name)
-        self.assertEqual(cookies.read_bytes(), b"encrypted-session-cookie")
+        for fname in ("rbx-storage.db", "rbx-storage.db-shm",
+                      "rbx-storage.db-wal", "rbx-storage.id"):
+            self.assertFalse((base / fname).exists(), fname)
+
+        self.assertEqual(
+            (local_storage / "RobloxCookies.dat").read_bytes(),
+            b"encrypted-session-cookie")
+        self.assertTrue((local_storage / "appStorage.json").exists())
+        self.assertTrue((cs / "ClientAppSettings.json").exists())
+        for name in main.SETTINGS_FILES:
+            self.assertTrue((base / name).exists(), name)
+        self.assertTrue((base / "ExtraSettings.xml").exists())
         self.assertTrue((versions / "RobloxPlayerBeta.exe").exists())
+        self.assertTrue((plugins / "MyPlugin.rbxm").exists())
+
         self.assertFalse((self.temp / "Roblox").exists())
         self.assertTrue((self.roaming / "Roblox" / "y").exists())
         self.assertTrue((self.programdata / "Roblox" / "z").exists())
         self.assertEqual(list((self.systemroot / "Prefetch").glob("*ROBLOX*")), [])
 
-    def test_cleanup_backs_up_settings_instead_of_deleting(self):
-        base = self.local / "Roblox"
-        cs = base / "ClientSettings"
-        cs.mkdir(parents=True)
-        (cs / "ClientAppSettings.json").write_text('{"FFlagTest": true}', encoding="utf-8")
-        for name in main.SETTINGS_FILES:
-            (base / name).write_text("<Settings/>", encoding="utf-8")
-
+    def test_cleanup_without_roblox_dir_is_safe(self):
         with mock.patch.dict(os.environ, self._env(), clear=False):
             main.cleanup()
-
-        self.assertFalse((base / "ClientSettings").exists())
-        for name in main.SETTINGS_FILES:
-            self.assertFalse((base / name).exists())
-        backups = list(base.glob("FixBackup_*"))
-        self.assertEqual(len(backups), 1)
-        self.assertTrue((backups[0] / "ClientSettings" / "ClientAppSettings.json").exists())
-        for name in main.SETTINGS_FILES:
-            self.assertTrue((backups[0] / name).exists())
 
 
 if __name__ == "__main__":

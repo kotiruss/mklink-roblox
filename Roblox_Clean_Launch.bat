@@ -80,19 +80,13 @@ rem ---- 2. Чистим кэш (как cleanup() в проекте, без MKLi
 if defined TEMP call :remove "%TEMP%\Roblox"
 
 if defined LOCALAPPDATA (
-    call :remove "%LOCALAPPDATA%\Roblox\http"
-    call :remove "%LOCALAPPDATA%\Roblox\Cache"
-    call :remove "%LOCALAPPDATA%\Roblox\Crashpad"
-    call :remove "%LOCALAPPDATA%\Roblox\Packages"
-    call :remove "%LOCALAPPDATA%\Roblox\PlatformContent"
-    call :remove "%LOCALAPPDATA%\Roblox\Downloads"
-    call :remove "%LOCALAPPDATA%\Roblox\OTAPatchBackups"
-    call :remove "%LOCALAPPDATA%\Roblox\RobloxPlayerInstaller"
-    call :remove "%LOCALAPPDATA%\Roblox\Analytics"
+    for %%D in ("%LOCALAPPDATA%\Roblox\*") do call :clean_entry "%%~fD" "%%~nxD" "%%~xD"
 )
-rem ВАЖНО: LocalStorage (RobloxCookies.dat — cookie сессии/логин),
-rem rbx-storage*, logs не трогаем. %APPDATA%\Roblox и %PROGRAMDATA%\Roblox
-rem тоже не удаляем целиком.
+rem Защищены только: LocalStorage (RobloxCookies.dat = логин),
+rem ClientSettings и XML-файлы (настройки лаунчера/плеера), Versions
+rem (установленный Roblox), Plugins/InstalledPlugins (плагины Studio).
+rem Остальное в %LOCALAPPDATA%\Roblox чистится. %APPDATA%\Roblox и
+rem %PROGRAMDATA%\Roblox целиком не удаляем.
 
 if "%DRY_RUN%"=="1" (
     >>"%LOG%" echo [dry-run] would delete "%SystemRoot%\Prefetch\*ROBLOX*.pf"
@@ -238,6 +232,41 @@ rem rd /s /q на junction удаляет только ссылку, но не �
 rd /s /q "%~1" >nul 2>&1
 
 if exist "%~1\" (
+    >>"%LOG%" echo [warn] locked or access denied: %~1
+    if "%HIDDEN%"=="0" echo   [warn] %~1
+) else (
+    >>"%LOG%" echo [ok] removed: %~1
+    if "%HIDDEN%"=="0" echo   [ok] %~1
+)
+exit /b 0
+
+rem ============================================================
+rem  ОЧИСТКА ОДНОГО ЭЛЕМЕНТА (папка или файл), КРОМЕ ЗАЩИЩЁННЫХ
+rem  %~1 = полный путь, %~2 = имя, %~3 = расширение
+rem ============================================================
+:clean_entry
+if /i "%~2"=="LocalStorage" exit /b 0
+if /i "%~2"=="ClientSettings" exit /b 0
+if /i "%~2"=="Versions" exit /b 0
+if /i "%~2"=="Plugins" exit /b 0
+if /i "%~2"=="InstalledPlugins" exit /b 0
+if /i "%~3"==".xml" exit /b 0
+if not exist "%~1" exit /b 0
+
+if "%DRY_RUN%"=="1" (
+    >>"%LOG%" echo [dry-run] would remove: %~1
+    if "%HIDDEN%"=="0" echo   [dry-run] %~1
+    exit /b 0
+)
+
+if exist "%~1\" (
+    rd /s /q "%~1" >nul 2>&1
+) else (
+    attrib -r -h -s "%~1" >nul 2>&1
+    del /f /q "%~1" >nul 2>&1
+)
+
+if exist "%~1" (
     >>"%LOG%" echo [warn] locked or access denied: %~1
     if "%HIDDEN%"=="0" echo   [warn] %~1
 ) else (

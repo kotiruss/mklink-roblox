@@ -11,25 +11,38 @@ Repository: `https://github.com/kotiruss/mklink-roblox` (private). GitHub is the
   outside the project — stop and ask the human.
 - A task that needs to leave scope — stop and name the access required.
 
-## Never touch Roblox login/session ("залогиненность")
-- **Do not clean, delete, move or overwrite Roblox login/session data** — ever.
-  "Залогиненность" is sacred in this project and must never be cleaned by any
-  cleanup, cache clearing, launch helper, test or "fix" script.
-- Where current Roblox actually keeps auth on Windows (checked 2026-12):
-  - **Roblox Player:** `%LOCALAPPDATA%\Roblox\LocalStorage\RobloxCookies.dat`
-    (DPAPI-encrypted session cookies; the file is the login). Treat the whole
-    `%LOCALAPPDATA%\Roblox\LocalStorage` directory as protected and never delete
-    or move it or any `*RobloxCookies.dat`.
-  - **Roblox Studio:** Windows Credential Manager generic credential
-    `https://roblox.com:RobloxStudioAuth`; older builds also use
-    `HKCU\Software\Roblox\RobloxStudioBrowser\roblox.com`. Never touch either.
-- `%LOCALAPPDATA%\Roblox\rbx-storage*` and `rbx-storage.db*` are asset caches,
-  not login; `%LOCALAPPDATA%\Roblox\logs` is diagnostic logs, not login. Still
-  leave them untouched by cleanup: no need to risk it.
+## Cleanup policy: protect login and user settings, clean the rest
+Checked against current Roblox (end of 2026). In this project the user's
+"залогиненность" and settings are sacred and must never be cleaned, moved or
+modified by any cleanup, launcher, test or "fix" script.
+
+**Never touch / never clean:**
+- **Login (залогиненность), Roblox Player:**
+  `%LOCALAPPDATA%\Roblox\LocalStorage\RobloxCookies.dat` — DPAPI-encrypted
+  session cookies; `LocalStorage\appStorage.json` also holds user data. Protect
+  the whole `%LOCALAPPDATA%\Roblox\LocalStorage` directory and every
+  `*RobloxCookies.dat`.
+- **Login, Roblox Studio:** Windows Credential Manager generic credential
+  `https://roblox.com:RobloxStudioAuth`; older builds also use
+  `HKCU\Software\Roblox\RobloxStudioBrowser\roblox.com`. Never touch either.
+- **Launcher/client settings:** `%LOCALAPPDATA%\Roblox\ClientSettings`
+  (`ClientAppSettings.json` / FFlags) and launcher registry settings (do not
+  rewrite `HKCU\SOFTWARE\ROBLOX Corporation\Environments\RobloxPlayer`,
+  including `Channel`).
+- **Player/Studio settings:** XML files in `%LOCALAPPDATA%\Roblox`
+  (`GlobalBasicSettings_13.xml`, `GlobalSettings_13.xml`,
+  `GlobalBasicSettings_13_Studio.xml` and any other root `*.xml`).
+- **Installation and user content:** `%LOCALAPPDATA%\Roblox\Versions`,
+  `Plugins`, `InstalledPlugins`.
 - Never wipe `%APPDATA%\Roblox` or `%PROGRAMDATA%\Roblox` wholesale.
-- Only known-safe cache subfolders under `%LOCALAPPDATA%\Roblox` may be removed
-  (`http`, `Cache`, `Crashpad`, `Packages`, `PlatformContent`, `Downloads`,
-  `OTAPatchBackups`, `RobloxPlayerInstaller`, `Analytics`) plus `%TEMP%\Roblox`.
+
+**Safe to clean (everything else under `%LOCALAPPDATA%\Roblox` + `%TEMP%\Roblox`):**
+`http`, `Cache`, `Crashpad`, `Packages`, `PlatformContent`, `Downloads`,
+`OTAPatchBackups`, `RobloxPlayerInstaller`, `Analytics`, `rbx-storage`,
+`rbx-storage-sc`, `rbx-storage.db*`, `logs` and any new cache entries not in
+the protected list above. Cleanup is blacklist-based: skip protected entries,
+remove the rest.
+
 - Never run real cleanup against the human's live profile during testing; use
   isolated temporary directories with overridden environment variables.
 
