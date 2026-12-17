@@ -53,6 +53,8 @@ class CleanupTests(unittest.TestCase):
             d = base / name
             d.mkdir(exist_ok=True)
             (d / "session.dat").write_bytes(b"login")
+        cookies = base / "LocalStorage" / "RobloxCookies.dat"
+        cookies.write_bytes(b"encrypted-session-cookie")
         versions = base / "Versions" / "version-test"
         versions.mkdir(parents=True)
         (versions / "RobloxPlayerBeta.exe").write_bytes(b"exe")
@@ -71,6 +73,7 @@ class CleanupTests(unittest.TestCase):
             self.assertFalse((base / name).exists(), name)
         for name in protected:
             self.assertTrue((base / name / "session.dat").exists(), name)
+        self.assertEqual(cookies.read_bytes(), b"encrypted-session-cookie")
         self.assertTrue((versions / "RobloxPlayerBeta.exe").exists())
         self.assertFalse((self.temp / "Roblox").exists())
         self.assertTrue((self.roaming / "Roblox" / "y").exists())
