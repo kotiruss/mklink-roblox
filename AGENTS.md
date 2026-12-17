@@ -11,6 +11,22 @@ Repository: `https://github.com/kotiruss/mklink-roblox` (private). GitHub is the
   outside the project — stop and ask the human.
 - A task that needs to leave scope — stop and name the access required.
 
+## Never touch Roblox login/session ("залогиненность")
+- **Do not clean, delete, move or overwrite Roblox login/session data** — ever.
+  "Залогиненность" is sacred in this project and must never be cleaned by any
+  cleanup, cache clearing, launch helper, test or "fix" script.
+- Protected paths (never delete as part of cleanup):
+  `%LOCALAPPDATA%\Roblox\LocalStorage`,
+  `%LOCALAPPDATA%\Roblox\rbx-storage`,
+  `%LOCALAPPDATA%\Roblox\rbx-storage-sc`,
+  `%LOCALAPPDATA%\Roblox\logs`,
+  and the whole `%APPDATA%\Roblox` / `%PROGRAMDATA%\Roblox` directories.
+- Only known-safe cache subfolders under `%LOCALAPPDATA%\Roblox` may be removed
+  (`http`, `Cache`, `Crashpad`, `Packages`, `PlatformContent`, `Downloads`,
+  `OTAPatchBackups`, `RobloxPlayerInstaller`, `Analytics`) plus `%TEMP%\Roblox`.
+- Never run real cleanup against the human's live profile during testing; use
+  isolated temporary directories with overridden environment variables.
+
 ## Branches
 - `main` is the truth and the **only working branch**: work, commit, push and release
   happen there. There is no separate agent branch.
