@@ -87,14 +87,11 @@ if defined LOCALAPPDATA (
     call :remove "%LOCALAPPDATA%\Roblox\Downloads"
     call :remove "%LOCALAPPDATA%\Roblox\OTAPatchBackups"
     call :remove "%LOCALAPPDATA%\Roblox\RobloxPlayerInstaller"
-    call :remove "%LOCALAPPDATA%\Roblox\rbx-storage"
-    call :remove "%LOCALAPPDATA%\Roblox\rbx-storage-sc"
-    call :remove "%LOCALAPPDATA%\Roblox\LocalStorage"
     call :remove "%LOCALAPPDATA%\Roblox\Analytics"
 )
-
-if defined APPDATA call :remove "%APPDATA%\Roblox"
-if defined PROGRAMDATA call :remove "%PROGRAMDATA%\Roblox"
+rem ВАЖНО: LocalStorage, rbx-storage, rbx-storage-sc и logs не трогаем —
+rem там логин/сессия аккаунта. %APPDATA%\Roblox и %PROGRAMDATA%\Roblox
+rem тоже не удаляем целиком.
 
 if "%DRY_RUN%"=="1" (
     >>"%LOG%" echo [dry-run] would delete "%SystemRoot%\Prefetch\*ROBLOX*.pf"
@@ -135,15 +132,17 @@ rem ---- 3.5. Проверяем доступность Roblox settings CDN ----
 rem Ошибка «Failed to download or apply critical settings» часто приходит,
 rem когда CDN не отвечает с первого раза. Пробуем несколько раз, между
 rem попытками сбрасываем DNS-кэш.
+if "%HIDDEN%"=="0" echo   [cdn] checking Roblox settings CDN...
 set "CDN_TRY=0"
 :cdn_check
-powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'https://clientsettingscdn.roblox.com/v2/settings/application/PCDesktopClient' -TimeoutSec 8; if ($r.StatusCode -ge 400) { exit 1 } } catch { exit 1 }" >nul 2>&1
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'https://clientsettingscdn.roblox.com/v2/settings/application/PCDesktopClient' -TimeoutSec 6; if ($r.StatusCode -ge 400) { exit 1 } } catch { exit 1 }" >nul 2>&1
 if not errorlevel 1 goto :cdn_ok
 ipconfig /flushdns >nul 2>&1
 set /a CDN_TRY+=1
 if %CDN_TRY% GEQ 3 goto :cdn_fail
 >>"%LOG%" echo [warn] CDN check failed, attempt %CDN_TRY%, DNS flushed
-ping -n 3 127.0.0.1 >nul
+if "%HIDDEN%"=="0" echo   [warn] CDN retry %CDN_TRY%/3, DNS flushed
+ping -n 2 127.0.0.1 >nul
 goto :cdn_check
 :cdn_fail
 >>"%LOG%" echo [warn] Roblox CDN unreachable after 3 attempts
@@ -163,13 +162,11 @@ rem ============================================================
 :wait_exit
 set "WAIT_N=0"
 :wait_exit_loop
-set "PROC_ALIVE=0"
-for %%P in (RobloxPlayerBeta.exe RobloxStudioBeta.exe RobloxPlayerBeacon.exe RobloxCrashHandler.exe RobloxPlayerLauncher.exe RobloxStudioLauncherBeta.exe RobloxStudioLauncher.exe RobloxPlayerInstaller.exe RobloxStudioInstaller.exe) do (
-    tasklist /fi "imagename eq %%P" /fo csv /nh 2>nul | find /i "%%P" >nul && set "PROC_ALIVE=1"
-)
-if "%PROC_ALIVE%"=="0" exit /b 0
+rem Один tasklist на итерацию (а не 9), максимум ~15 секунд ожидания.
+tasklist /fo csv /nh 2>nul | findstr /i /c:"RobloxPlayerBeta.exe" /c:"RobloxStudioBeta.exe" /c:"RobloxPlayerBeacon.exe" /c:"RobloxCrashHandler.exe" /c:"RobloxPlayerLauncher.exe" /c:"RobloxStudioLauncherBeta.exe" /c:"RobloxStudioLauncher.exe" /c:"RobloxPlayerInstaller.exe" /c:"RobloxStudioInstaller.exe" >nul
+if errorlevel 1 exit /b 0
 set /a WAIT_N+=1
-if %WAIT_N% GEQ 30 (
+if %WAIT_N% GEQ 15 (
     >>"%LOG%" echo [warn] Roblox processes still running after 15s
     exit /b 0
 )

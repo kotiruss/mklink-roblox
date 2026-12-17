@@ -41,13 +41,18 @@ class CleanupTests(unittest.TestCase):
         self.assertTrue(main._safe_rmtree(d))
         self.assertFalse(d.exists())
 
-    def test_cleanup_removes_new_cache_dirs_and_preserves_versions(self):
+    def test_cleanup_removes_safe_cache_and_preserves_login_and_versions(self):
         base = self.local / "Roblox"
         base.mkdir()
         for name in main.CACHE_DIRS:
             d = base / name
             d.mkdir(exist_ok=True)
             (d / "data.bin").write_bytes(b"cache")
+        protected = ["LocalStorage", "rbx-storage", "rbx-storage-sc", "logs"]
+        for name in protected:
+            d = base / name
+            d.mkdir(exist_ok=True)
+            (d / "session.dat").write_bytes(b"login")
         versions = base / "Versions" / "version-test"
         versions.mkdir(parents=True)
         (versions / "RobloxPlayerBeta.exe").write_bytes(b"exe")
@@ -64,10 +69,12 @@ class CleanupTests(unittest.TestCase):
 
         for name in main.CACHE_DIRS:
             self.assertFalse((base / name).exists(), name)
+        for name in protected:
+            self.assertTrue((base / name / "session.dat").exists(), name)
         self.assertTrue((versions / "RobloxPlayerBeta.exe").exists())
         self.assertFalse((self.temp / "Roblox").exists())
-        self.assertFalse((self.roaming / "Roblox").exists())
-        self.assertFalse((self.programdata / "Roblox").exists())
+        self.assertTrue((self.roaming / "Roblox" / "y").exists())
+        self.assertTrue((self.programdata / "Roblox" / "z").exists())
         self.assertEqual(list((self.systemroot / "Prefetch").glob("*ROBLOX*")), [])
 
     def test_cleanup_backs_up_settings_instead_of_deleting(self):

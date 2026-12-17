@@ -99,14 +99,18 @@ def _safe_rmtree(p: Path, logger=None) -> bool:
     return False
 
 
-# Папки кэша внутри %LOCALAPPDATA%\\Roblox. Новые версии Roblox (2025-2026)
-# держат HTTP/контентный кэш в rbx-storage*, LocalStorage и т.п. — без них
-# очистка старых http/Cache перестала лечить ошибку запуска.
+# Только безопасный кэш внутри %LOCALAPPDATA%\\Roblox.
+# НЕЛЬЗЯ трогать LocalStorage, rbx-storage, rbx-storage-sc и logs:
+# там хранятся сессия/логин аккаунта и диагностические логи.
 CACHE_DIRS = [
     "http", "Cache", "Crashpad", "Packages", "PlatformContent",
     "Downloads", "OTAPatchBackups", "RobloxPlayerInstaller",
-    "rbx-storage", "rbx-storage-sc", "LocalStorage", "Analytics",
+    "Analytics",
 ]
+
+# Явно защищённые папки: даже если случайно попадут в CACHE_DIRS,
+# cleanup их не удалит.
+PROTECTED_DIRS = {"LocalStorage", "rbx-storage", "rbx-storage-sc", "logs"}
 
 SETTINGS_FILES = [
     "GlobalBasicSettings_13.xml",
@@ -186,6 +190,8 @@ def cleanup(logger=None):
     if localappdata:
         base = Path(localappdata) / "Roblox"
         for sub in CACHE_DIRS:
+            if sub in PROTECTED_DIRS:
+                continue
             _safe_rmtree(base / sub, logger)
         _backup_settings(base, logger)
 
@@ -196,13 +202,8 @@ def cleanup(logger=None):
             for f in prefetch.glob("*ROBLOX*.pf"):
                 _safe_rmtree(f, logger)
 
-    programdata = os.environ.get("ProgramData")
-    if programdata:
-        _safe_rmtree(Path(programdata) / "Roblox", logger)
-
-    appdata = os.environ.get("APPDATA")
-    if appdata:
-        _safe_rmtree(Path(appdata) / "Roblox", logger)
+    # %APPDATA%\\Roblox и %ProgramData%\\Roblox целиком не удаляем:
+    # там могут быть пользовательские данные/сессия, а не только кэш.
 
 
 # ============================================================
