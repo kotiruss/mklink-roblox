@@ -15,12 +15,18 @@ Repository: `https://github.com/kotiruss/mklink-roblox` (private). GitHub is the
 - **Do not clean, delete, move or overwrite Roblox login/session data** — ever.
   "Залогиненность" is sacred in this project and must never be cleaned by any
   cleanup, cache clearing, launch helper, test or "fix" script.
-- Protected paths (never delete as part of cleanup):
-  `%LOCALAPPDATA%\Roblox\LocalStorage`,
-  `%LOCALAPPDATA%\Roblox\rbx-storage`,
-  `%LOCALAPPDATA%\Roblox\rbx-storage-sc`,
-  `%LOCALAPPDATA%\Roblox\logs`,
-  and the whole `%APPDATA%\Roblox` / `%PROGRAMDATA%\Roblox` directories.
+- Where current Roblox actually keeps auth on Windows (checked 2026-12):
+  - **Roblox Player:** `%LOCALAPPDATA%\Roblox\LocalStorage\RobloxCookies.dat`
+    (DPAPI-encrypted session cookies; the file is the login). Treat the whole
+    `%LOCALAPPDATA%\Roblox\LocalStorage` directory as protected and never delete
+    or move it or any `*RobloxCookies.dat`.
+  - **Roblox Studio:** Windows Credential Manager generic credential
+    `https://roblox.com:RobloxStudioAuth`; older builds also use
+    `HKCU\Software\Roblox\RobloxStudioBrowser\roblox.com`. Never touch either.
+- `%LOCALAPPDATA%\Roblox\rbx-storage*` and `rbx-storage.db*` are asset caches,
+  not login; `%LOCALAPPDATA%\Roblox\logs` is diagnostic logs, not login. Still
+  leave them untouched by cleanup: no need to risk it.
+- Never wipe `%APPDATA%\Roblox` or `%PROGRAMDATA%\Roblox` wholesale.
 - Only known-safe cache subfolders under `%LOCALAPPDATA%\Roblox` may be removed
   (`http`, `Cache`, `Crashpad`, `Packages`, `PlatformContent`, `Downloads`,
   `OTAPatchBackups`, `RobloxPlayerInstaller`, `Analytics`) plus `%TEMP%\Roblox`.

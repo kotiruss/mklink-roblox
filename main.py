@@ -100,8 +100,10 @@ def _safe_rmtree(p: Path, logger=None) -> bool:
 
 
 # Только безопасный кэш внутри %LOCALAPPDATA%\\Roblox.
-# НЕЛЬЗЯ трогать LocalStorage, rbx-storage, rbx-storage-sc и logs:
-# там хранятся сессия/логин аккаунта и диагностические логи.
+# Логин Roblox Player (2026) — %LOCALAPPDATA%\\Roblox\\LocalStorage\\
+# RobloxCookies.dat (DPAPI-шифрованные cookie сессии). Папку LocalStorage
+# и *RobloxCookies.dat нельзя удалять/перемещать ни при какой очистке.
+# rbx-storage* — кэш ассетов, logs — диагностика; их тоже не трогаем.
 CACHE_DIRS = [
     "http", "Cache", "Crashpad", "Packages", "PlatformContent",
     "Downloads", "OTAPatchBackups", "RobloxPlayerInstaller",

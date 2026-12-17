@@ -89,8 +89,8 @@ if defined LOCALAPPDATA (
     call :remove "%LOCALAPPDATA%\Roblox\RobloxPlayerInstaller"
     call :remove "%LOCALAPPDATA%\Roblox\Analytics"
 )
-rem ВАЖНО: LocalStorage, rbx-storage, rbx-storage-sc и logs не трогаем —
-rem там логин/сессия аккаунта. %APPDATA%\Roblox и %PROGRAMDATA%\Roblox
+rem ВАЖНО: LocalStorage (RobloxCookies.dat — cookie сессии/логин),
+rem rbx-storage*, logs не трогаем. %APPDATA%\Roblox и %PROGRAMDATA%\Roblox
 rem тоже не удаляем целиком.
 
 if "%DRY_RUN%"=="1" (
