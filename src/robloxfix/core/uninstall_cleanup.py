@@ -36,11 +36,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Iterable, List, Optional, Tuple
 
-from config import PROJECT_ROOT, LOGS_DIR
-from roblox_scan import (discover, key as _key,
+from ..config import PROJECT_ROOT, LOGS_DIR
+from .roblox_scan import (discover, key as _key,
                          is_link as _is_link, exists_any as _exists_any,
                          DEFAULT_SECONDS_PER_DRIVE, MAX_SECONDS_PER_DRIVE)
-from safety import classify, final_guard, AUTO, ASK, NEVER
+from .safety import classify, final_guard, AUTO, ASK, NEVER
 
 _HAS_ONEXC = "onexc" in inspect.signature(shutil.rmtree).parameters
 

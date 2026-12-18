@@ -10,7 +10,7 @@ from textual.containers import Horizontal
 from textual.screen import Screen
 from textual.widgets import Button, Footer, Header, RichLog
 
-import config
+from ... import config
 
 
 class LogScreen(Screen):

@@ -5,15 +5,16 @@ import time
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from settings import load_settings, default_versions_path
+from .settings import load_settings, default_versions_path
 
 # ============================================================
 # PATHS & CLI FLAGS
 # ============================================================
 
-# resolve() — чтобы logs/ всегда были рядом с main.py,
-# а не относительно текущей рабочей директории.
-PROJECT_ROOT = Path(__file__).resolve().parent
+# resolve() — чтобы logs/ всегда были в корне проекта (рядом с main.py),
+# а не относительно текущей рабочей директории или пакета.
+# Файл лежит в src/robloxfix/config.py → корень проекта на два уровня выше.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 LOGS_DIR = PROJECT_ROOT / "logs"
 
 AUTO_YES = "--yes" in sys.argv or "-y" in sys.argv

@@ -4,8 +4,8 @@ from __future__ import annotations
 from functools import partial
 from pathlib import Path
 
-import config
-import settings as S
+from ... import config
+from ... import settings as S
 from ..dialogs import ConfirmScreen, NumberInputScreen
 from ..pickers import pick_file, pick_folder
 

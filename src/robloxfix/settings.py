@@ -4,10 +4,12 @@ import shutil
 from pathlib import Path
 from typing import Any, Dict
 
-SETTINGS_FILE = Path(__file__).parent / "settings.json"
+# Файл лежит в src/robloxfix/settings.py → корень проекта на два уровня выше.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+SETTINGS_FILE = PROJECT_ROOT / "settings.json"
 
 # Папка с установщиком по умолчанию — внутри проекта
-DEFAULT_INSTALLER_DIR = str(Path(__file__).parent / "install_roblox")
+DEFAULT_INSTALLER_DIR = str(PROJECT_ROOT / "install_roblox")
 
 SUBDIR_CLIENT = "Roblox Client"
 SUBDIR_DATA = "Roblox Data"

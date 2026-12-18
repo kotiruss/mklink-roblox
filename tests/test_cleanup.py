@@ -1,12 +1,18 @@
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-import main
-from cleanup_core import _is_reparse, _lstat_exists
+# Пакет лежит в src/robloxfix — добавляем src в путь для unittest/pytest.
+_SRC = Path(__file__).resolve().parents[1] / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+
+from robloxfix import main
+from robloxfix.core.cleanup_core import _is_reparse, _lstat_exists
 
 
 def _make_junction(link: Path, target: Path):
@@ -238,7 +244,7 @@ class CleanLaunchFindTests(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def test_find_by_prefer_version_dynamic_program_files(self):
-        import clean_launch
+        from robloxfix import clean_launch
         pf = self.root / "PF"
         ver = "mklinktestver123"
         exe = pf / "Roblox" / "Versions" / f"version-{ver}" / "RobloxPlayerBeta.exe"
@@ -254,7 +260,7 @@ class CleanLaunchFindTests(unittest.TestCase):
         self.assertEqual(Path(found).resolve(), exe.resolve())
 
     def test_explicit_exe_wins(self):
-        import clean_launch
+        from robloxfix import clean_launch
         exe = self.root / "RobloxPlayerBeta.exe"
         exe.write_bytes(b"exe")
         self.assertEqual(

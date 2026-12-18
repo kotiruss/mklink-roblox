@@ -2,7 +2,7 @@ import os
 import shutil
 import time
 from pathlib import Path
-from checks import is_reparse_point
+from .checks import is_reparse_point
 
 # Настройки прогресса
 PROGRESS_COPY_INTERVAL = 100      # выводить прогресс каждые N файлов

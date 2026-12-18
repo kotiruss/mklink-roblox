@@ -44,7 +44,7 @@ class UninstallActions:
         """
         coverage = []
         try:
-            from uninstall_cleanup import last_coverage
+            from ...core.uninstall_cleanup import last_coverage
             coverage = last_coverage()
         except Exception:
             pass
