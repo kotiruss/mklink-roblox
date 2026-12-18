@@ -8,8 +8,8 @@ from textual.containers import Horizontal
 from textual.screen import Screen
 from textual.widgets import Button, Footer, Header, ListItem, ListView, Static
 
-import config
-import settings as S
+from ... import config
+from ... import settings as S
 from ..dialogs import ConfirmScreen
 from .settings_handlers import HANDLERS
 from .settings_model import build_items

@@ -4,8 +4,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from config import get_mappings
-from settings import DEFAULT_TARGET_ROOT, load_settings
+from ..config import get_mappings
+from ..settings import DEFAULT_TARGET_ROOT, load_settings
 
 
 def _target_drive_letter() -> str:

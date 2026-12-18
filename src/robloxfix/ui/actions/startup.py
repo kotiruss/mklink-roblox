@@ -4,8 +4,8 @@ from __future__ import annotations
 from rich.markup import escape
 from textual import work
 
-import settings as S
-from installer_manager import InstallerManager
+from ... import settings as S
+from ...services.installer_manager import InstallerManager
 
 
 class StartupActions:

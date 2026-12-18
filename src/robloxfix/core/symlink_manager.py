@@ -3,7 +3,7 @@ import subprocess
 import shutil
 import time
 from pathlib import Path
-from checks import is_reparse_point
+from .checks import is_reparse_point
 
 def read_symlink_target(path):
     try:

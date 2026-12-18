@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from textual import work
 
-import settings as S
-from installer_manager import InstallerManager
+from ... import settings as S
+from ...services.installer_manager import InstallerManager
 from ..dialogs import ConfirmScreen, WarningInstalledScreen
 
 try:
-    from install_detect import detect_installed_roblox
+    from ...core.install_detect import detect_installed_roblox
     HAS_INSTALL_DETECT = True
 except ImportError:
     HAS_INSTALL_DETECT = False

@@ -16,7 +16,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.widgets import Footer, Header, ListView, RichLog, Static
 
-from logger import detach_console_handlers
+from ..core.logger import detach_console_handlers
 
 from .actions import (
     AppHelperMixin,

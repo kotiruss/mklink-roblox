@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
 
-from roblox_scan import (Candidate, NAME_TOKENS, STRONG_EVIDENCE, has_name_token,
+from .roblox_scan import (Candidate, NAME_TOKENS, STRONG_EVIDENCE, has_name_token,
                          key, local_drives, user_profiles)
 
 AUTO, ASK, NEVER = "auto", "ask", "never"

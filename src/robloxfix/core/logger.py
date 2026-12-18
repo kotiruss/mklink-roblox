@@ -2,7 +2,7 @@ import logging
 import sys
 from datetime import datetime
 from pathlib import Path
-from config import LOGS_DIR
+from ..config import LOGS_DIR
 
 def setup_logger():
     LOGS_DIR.mkdir(parents=True, exist_ok=True)

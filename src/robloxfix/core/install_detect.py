@@ -118,7 +118,7 @@ def detect_installed_roblox() -> List[Tuple[str, str]]:
 
     # ---- 4. Ручные пути + mklink-цели из settings.json ----
     try:
-        import settings as S
+        from .. import settings as S
         s = S.load_settings()
 
         user_client = s.get("roblox_client_path")
