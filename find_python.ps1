@@ -44,8 +44,10 @@ if (-not $Wide) {
     # 1) py launcher
     $py = Get-Command py -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($py) {
-        foreach ($line in (& $py.Source -0p 2>$null)) {
-            if ($line -match '([A-Za-z]:\\.+?\.exe)') { Emit $Matches[1] }
+        foreach ($pyArgs in @('-0p', '--list-paths')) {
+            foreach ($line in (& $py.Source $pyArgs 2>$null)) {
+                if ($line -match '([A-Za-z]:\\.+?\.exe)') { Emit $Matches[1] }
+            }
         }
     }
 
@@ -95,6 +97,8 @@ if (-not $Wide) {
     # 5) per-user installs (current user + all profiles on C:)
     if ($env:LOCALAPPDATA) {
         Emit-Glob (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python*\python.exe')
+        Emit-Glob (Join-Path $env:LOCALAPPDATA 'Python\pythoncore-*\python.exe')
+        Emit (Join-Path $env:LOCALAPPDATA 'Python\bin\python.exe')
     }
     if ($env:USERPROFILE) {
         foreach ($n in 'anaconda3', 'miniconda3') { Emit (Join-Path $env:USERPROFILE "$n\python.exe") }
@@ -104,6 +108,8 @@ if (-not $Wide) {
     $usersRoot = if ($env:USERPROFILE) { Split-Path -Parent $env:USERPROFILE } else { Join-Path $env:SystemDrive 'Users' }
     if ($usersRoot) {
         Emit-Glob (Join-Path $usersRoot '*\AppData\Local\Programs\Python\Python*\python.exe')
+        Emit-Glob (Join-Path $usersRoot '*\AppData\Local\Python\pythoncore-*\python.exe')
+        Emit-Glob (Join-Path $usersRoot '*\AppData\Local\Python\bin\python.exe')
         Emit-Glob (Join-Path $usersRoot '*\anaconda3\python.exe')
         Emit-Glob (Join-Path $usersRoot '*\miniconda3\python.exe')
     }

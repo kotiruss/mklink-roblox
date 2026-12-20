@@ -29,8 +29,11 @@ powershell -NoProfile -Command ^
 :: ---------- bootstrap (ищет python и создаёт .venv) ----------
 echo [INFO] Bootstrapping virtual environment...
 call :run_bootstrap
-if errorlevel 1 goto :no_python
+set "BOOT_RC=!errorlevel!"
+if "!BOOT_RC!"=="10" goto :restart_with_path
+if not "!BOOT_RC!"=="0" goto :no_python
 
+:bootstrap_ok
 set "VENV_PY=%~dp0.venv\Scripts\python.exe"
 if not exist "%VENV_PY%" goto :venv_failed
 
@@ -95,21 +98,26 @@ set "PY_FOUND=0"
 
 :: 1) py launcher
 call :try_py "py" "-3"
+if "!errorlevel!"=="10" exit /b 10
 if not errorlevel 1 exit /b 0
 
 :: 2) PATH
 call :try_py "python"
+if "!errorlevel!"=="10" exit /b 10
 if not errorlevel 1 exit /b 0
 call :try_py "python3"
+if "!errorlevel!"=="10" exit /b 10
 if not errorlevel 1 exit /b 0
 
 :: 3) все результаты where
 for /f "delims=" %%P in ('where python 2^>nul') do (
     call :try_py "%%P"
+    if "!errorlevel!"=="10" exit /b 10
     if not errorlevel 1 exit /b 0
 )
 for /f "delims=" %%P in ('where python3 2^>nul') do (
     call :try_py "%%P"
+    if "!errorlevel!"=="10" exit /b 10
     if not errorlevel 1 exit /b 0
 )
 
@@ -118,11 +126,13 @@ if exist "%HERE%find_python.ps1" (
     echo [INFO] Python не в PATH. Ищу по реестру и всем дискам...
     for /f "usebackq delims=" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%find_python.ps1"`) do (
         call :try_py "%%P"
+        if "!errorlevel!"=="10" exit /b 10
         if not errorlevel 1 exit /b 0
     )
     echo [INFO] Не нашёл. Глубокий скан всех дисков ^(до ~20 сек на диск^)...
     for /f "usebackq delims=" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%find_python.ps1" -Wide`) do (
         call :try_py "%%P"
+        if "!errorlevel!"=="10" exit /b 10
         if not errorlevel 1 exit /b 0
     )
 ) else (
@@ -135,7 +145,9 @@ exit /b 1
 :: try_py EXE [EXTRA-ARG]
 ::   1) тихо проверяет, что это рабочий Python 3.8+
 ::      (заглушка Microsoft Store и мусор отсеиваются)
-::   2) запускает bootstrap.py с ВИДИМЫМ выводом
+::   2) если папки Python нет в PATH — добавляет её в
+::      пользовательский PATH и возвращает 10 (автоперезапуск)
+::   3) запускает bootstrap.py с ВИДИМЫМ выводом
 :: Возвращает 0 только если bootstrap.py создал .venv.
 :: ----------------------------------------------------
 :try_py
@@ -143,8 +155,25 @@ exit /b 1
 if errorlevel 1 exit /b 1
 set "PY_FOUND=1"
 echo [INFO] Python найден: %~1 %~2
+if exist "%HERE%ensure_python_path.py" (
+    "%~1" %~2 "%HERE%ensure_python_path.py"
+    if "!errorlevel!"=="10" if not defined ROBLOXFIX_PATH_RESTARTED exit /b 10
+)
 "%~1" %~2 "%HERE%bootstrap.py"
 exit /b !errorlevel!
+
+:: ---------- умный автоперезапуск после добавления Python в PATH ----------
+:restart_with_path
+if defined ROBLOXFIX_PATH_RESTARTED goto :bootstrap_ok
+set "ROBLOXFIX_PATH_RESTARTED=1"
+echo [INFO] PATH обновлён. Перезапускаю запуск с новым окружением...
+setlocal DisableDelayedExpansion
+set "NEW_PATH="
+for /f "usebackq delims= eol=#" %%A in (`powershell -NoProfile -Command "[Environment]::ExpandEnvironmentVariables((([Environment]::GetEnvironmentVariable('Path','Machine'),[Environment]::GetEnvironmentVariable('Path','User') | Where-Object { $_ }) -join ';'))"`) do set "NEW_PATH=%%A"
+if defined NEW_PATH set "PATH=%NEW_PATH%"
+call "%~f0" %*
+set "RC=%errorlevel%"
+endlocal & exit /b %RC%
 
 :: ---------- errors ----------
 :no_requirements

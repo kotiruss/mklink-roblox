@@ -387,6 +387,7 @@ def from_users(result, seen):
                 continue
             targets = [
                 user_dir / "AppData" / "Local" / "Programs" / "Python",
+                user_dir / "AppData" / "Local" / "Python",
                 user_dir / "anaconda3",
                 user_dir / "miniconda3",
                 user_dir / "scoop" / "apps" / "python",

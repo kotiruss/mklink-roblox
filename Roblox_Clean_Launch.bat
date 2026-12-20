@@ -30,6 +30,7 @@ rem -------------------------------------------
 
 set "HERE=%~dp0"
 if "%HERE:~-1%"=="\" set "HERE=%HERE:~0,-1%"
+set "SELF=%~f0"
 set "LOG_DIR=%HERE%\logs"
 set "LOG=%LOG_DIR%\clean_launch.log"
 if not exist "%LOG_DIR%\" mkdir "%LOG_DIR%" >nul 2>&1
@@ -53,36 +54,89 @@ if defined DROP_EXE set "ROBLOX_EXE=%DROP_EXE%"
 
 rem --- при обычном двойном клике перезапускаемся без окна ---
 if "%HIDE_WINDOW%"=="1" if "%HIDDEN%"=="0" if not defined DROP_EXE if "%DRY_RUN%"=="0" if "%NO_LAUNCH%"=="0" (
-    powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -WindowStyle Hidden -FilePath $env:ComSpec -ArgumentList '/d /c \"\"%~f0\"\" --hidden'" >nul 2>&1
+    powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -WindowStyle Hidden -FilePath $env:ComSpec -ArgumentList '/d /c \"\"%SELF%\"\" --hidden'" >nul 2>&1
     exit /b 0
 )
 
 rem ---- Ищем Python: .venv проекта, затем py -3, python, python3 ----
 set "PY_EXE="
 set "PY_LAUNCH="
-if exist "%HERE%\.venv\Scripts\python.exe" set "PY_EXE=%HERE%\.venv\Scripts\python.exe"
-if not defined PY_EXE (
-    py -3 -c "import sys" >nul 2>&1
-    if not errorlevel 1 set "PY_LAUNCH=py -3"
+set "PY_FOUND=0"
+if exist "%HERE%\.venv\Scripts\python.exe" (
+    set "PY_EXE=%HERE%\.venv\Scripts\python.exe"
+    goto :python_found
 )
-if not defined PY_EXE if not defined PY_LAUNCH (
-    python -c "import sys" >nul 2>&1
-    if not errorlevel 1 set "PY_LAUNCH=python"
-)
-if not defined PY_EXE if not defined PY_LAUNCH (
-    python3 -c "import sys" >nul 2>&1
-    if not errorlevel 1 set "PY_LAUNCH=python3"
+
+call :try_py "py" "-3"
+if errorlevel 10 goto :restart_with_path
+if defined PY_LAUNCH goto :python_found
+call :try_py "python"
+if errorlevel 10 goto :restart_with_path
+if defined PY_EXE goto :python_found
+call :try_py "python3"
+if errorlevel 10 goto :restart_with_path
+if defined PY_EXE goto :python_found
+
+rem ---- Python не в PATH: ищем по реестру/дискам и автодобавляем в PATH ----
+if exist "%HERE%\find_python.ps1" (
+    for /f "usebackq delims= eol=#" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%\find_python.ps1"`) do (
+        call :try_py "%%P"
+        if errorlevel 10 goto :restart_with_path
+        if defined PY_EXE goto :python_found
+    )
+    for /f "usebackq delims= eol=#" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%\find_python.ps1" -Wide`) do (
+        call :try_py "%%P"
+        if errorlevel 10 goto :restart_with_path
+        if defined PY_EXE goto :python_found
+    )
 )
 if not defined PY_EXE if not defined PY_LAUNCH goto :no_python
 
-if defined PY_EXE (
-    "%PY_EXE%" "%HERE%\clean_launch.py" %*
-) else (
+:python_found
+rem ---- Автодобавление папки Python в пользовательский PATH ----
+if defined PY_LAUNCH goto :ensure_with_launcher
+if exist "%HERE%\ensure_python_path.py" "%PY_EXE%" "%HERE%\ensure_python_path.py"
+if errorlevel 10 if not defined ROBLOX_CLEAN_PATH_RESTARTED goto :restart_with_path
+goto :run_clean
+
+:ensure_with_launcher
+if exist "%HERE%\ensure_python_path.py" %PY_LAUNCH% "%HERE%\ensure_python_path.py"
+if errorlevel 10 if not defined ROBLOX_CLEAN_PATH_RESTARTED goto :restart_with_path
+
+:run_clean
+if defined PY_LAUNCH (
     %PY_LAUNCH% "%HERE%\clean_launch.py" %*
+) else (
+    "%PY_EXE%" "%HERE%\clean_launch.py" %*
 )
 set "RC=%ERRORLEVEL%"
 if not "%RC%"=="0" if "%HIDDEN%"=="0" pause
 exit /b %RC%
+
+:try_py
+"%~1" %~2 -c "import sys; sys.exit(0 if sys.version_info>=(3,8) else 1)" >nul 2>&1
+if errorlevel 1 exit /b 1
+set "PY_FOUND=1"
+if "%~2"=="" (
+    set "PY_EXE=%~1"
+    set "PY_LAUNCH="
+) else (
+    set "PY_LAUNCH=%~1 %~2"
+)
+exit /b 0
+
+rem ---- умный автоперезапуск после добавления Python в PATH ----
+:restart_with_path
+if defined ROBLOX_CLEAN_PATH_RESTARTED goto :run_clean
+set "ROBLOX_CLEAN_PATH_RESTARTED=1"
+echo [INFO] PATH обновлён. Перезапускаю запуск с новым окружением...
+setlocal DisableDelayedExpansion
+set "NEW_PATH="
+for /f "usebackq delims= eol=#" %%A in (`powershell -NoProfile -Command "[Environment]::ExpandEnvironmentVariables((([Environment]::GetEnvironmentVariable('Path','Machine'),[Environment]::GetEnvironmentVariable('Path','User') | Where-Object { $_ }) -join ';'))"`) do set "NEW_PATH=%%A"
+if defined NEW_PATH set "PATH=%NEW_PATH%"
+call "%SELF%" %*
+set "RC=%ERRORLEVEL%"
+endlocal & exit /b %RC%
 
 :no_python
 >>"%LOG%" echo [error] Python not found (need Python 3.8+ or project .venv)
